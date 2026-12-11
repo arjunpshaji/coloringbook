@@ -16,6 +16,7 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    auto_pause_after_reviewed_commits: 0
     base_branches:
       - "^main$"
       - "^ft-designs$"
@@ -30,7 +31,6 @@ reviews:
     - "!.gemini/**"
     - "!adapters/**"
     - "!docs/**"
-    - "!scripts/**"
     - "!assets/font/**"
     - "!assets/png/**"
     - "!pubspec.lock"

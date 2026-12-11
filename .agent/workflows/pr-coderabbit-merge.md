@@ -18,11 +18,12 @@ argument-hint: "<branch-name>"
      ```
 
 3. **Wait for & Inspect CodeRabbit Review**
-   - Poll PR checks/comments until CodeRabbit posts its review:
+   - Poll PR checks/comments until CodeRabbit finishes its review check:
      ```bash
      gh pr view <PR_NUMBER> --comments
      gh api repos/arjunpshaji/coloringbook/pulls/<PR_NUMBER>/comments
      ```
+   - **Fallback for skipped/excluded PRs:** If all changed files are excluded by `.coderabbit.yaml` `path_filters` and CodeRabbit completes with no reviewable files, record that status and proceed to Step 4.
    - Fix any valid findings on the feature branch, re-run `flutter analyze && flutter test`, and push updates to re-trigger CodeRabbit.
 
 4. **Request User Merge Approval (Mandatory Gate)**
