@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <path id="sun" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M72,56 C90,56 104,70 104,88 C104,106 90,120 72,120 C54,120 40,106 40,88 C40,70 54,56 72,56 Z"/>
+  <path id="cloud" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M262,92 C248,92 240,82 244,70 C248,58 262,56 272,62 C282,48 306,48 316,64 C328,62 340,72 338,84 C336,92 326,92 316,92 Z"/>
+  <path id="chimney" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M236,96 L266,96 L266,162 L236,162 Z"/>
+  <path id="roof" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M180,96 L300,196 L60,196 Z"/>
+  <path id="walls" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M84,196 L276,196 L276,340 L84,340 Z"/>
+  <path id="door" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M156,252 L204,252 L204,340 L156,340 Z"/>
+  <path id="window_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M104,224 L140,224 L140,264 L104,264 Z"/>
+  <path id="window_right" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M220,224 L256,224 L256,264 L220,264 Z"/>
+  <path id="tree_trunk" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M322,254 L344,254 L344,340 L322,340 Z"/>
+  <path id="tree_canopy" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M333,152 C360,152 378,176 372,204 C382,228 364,258 333,258 C302,258 284,228 294,204 C288,176 306,152 333,152 Z"/>
+  <path id="lawn" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M24,340 L376,340 L376,374 L24,374 Z"/>
+</svg>

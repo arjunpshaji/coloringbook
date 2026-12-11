@@ -1,0 +1,263 @@
+import 'package:coloring_book_app/features/coloring/data/repositories/local_template_repository.dart';
+import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
+import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
+import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
+import 'package:coloring_book_app/features/coloring/presentation/canvas/models/svg_shape.dart';
+import 'package:coloring_book_app/features/coloring/presentation/canvas/svg_paint_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/canvas/widgets/drawing_tools_and_palette_widget.dart';
+import 'package:coloring_book_app/features/coloring/presentation/gallery/gallery_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _MemoryStorageRepository implements ArtworkStorageRepository {
+  final List<SavedArtwork> _items = [];
+
+  @override
+  Future<void> deleteArtwork(String artworkId) async {
+    _items.removeWhere((e) => e.id == artworkId);
+  }
+
+  @override
+  Future<SavedArtwork?> getLatestForTemplate(String templateId) async =>
+      _items.where((e) => e.templateId == templateId).firstOrNull;
+
+  @override
+  Future<List<SavedArtwork>> listArtworks() async => List.of(_items);
+
+  @override
+  Future<Map<String, dynamic>?> loadDrawingJson(SavedArtwork artwork) async =>
+      null;
+
+  @override
+  Future<Uint8List?> loadPreviewBytes(SavedArtwork artwork) async => null;
+
+  @override
+  Future<Uint8List?> loadStrokeLayerBytes(SavedArtwork artwork) async => null;
+
+  @override
+  Future<SavedArtwork> saveArtwork({
+    required ColoringTemplate template,
+    String? existingArtworkId,
+    required Map<String, dynamic> drawingJson,
+    Uint8List? strokeLayerPngBytes,
+    required Uint8List previewPngBytes,
+  }) async {
+    final saved = SavedArtwork(
+      id: existingArtworkId ?? '${template.id}_1',
+      templateId: template.id,
+      title: template.title,
+      svgSource: template.svgSource,
+      isAssetSvg: template.isAssetSvg,
+      fillsJsonPath: 'mem_fills',
+      previewPngPath: 'mem_preview',
+      updatedAt: DateTime.now(),
+    );
+    _items.insert(0, saved);
+    return saved;
+  }
+}
+
+class _FakeExportService implements GalleryExportService {
+  @override
+  Future<bool> savePngToGallery({
+    required Uint8List pngBytes,
+    required String fileName,
+  }) async =>
+      true;
+}
+
+class _FakeShareService implements ShareService {
+  @override
+  Future<void> sharePng({
+    required Uint8List pngBytes,
+    required String fileName,
+    String? text,
+    Rect? sharePositionOrigin,
+  }) async {}
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('SVG Parsing (parseSvgIsolate)', () {
+    test('parses comma-separated CSS class selectors and outline paths', () {
+      const svg = '''
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+          <defs>
+            <style>
+              .st0, .st1 { stroke: #000; stroke-width: 1.5px; }
+              .st0, .st1 { fill: #fff; }
+            </style>
+          </defs>
+          <path id="region1" class="st0" d="M10,10 L90,10 L90,90 L10,90 Z"/>
+          <path id="outline1" fill="#000000" d="M0,0 L10,0 L10,10 Z"/>
+        </svg>
+      ''';
+
+      final shapes = parseSvgIsolate(svg);
+      expect(shapes.length, 2);
+      expect(shapes[0].id, 'region1');
+      expect(shapes[0].isOutline, isFalse);
+      expect(shapes[0].baseColorValue, 0xFFFFFFFF);
+      expect(shapes[0].strokeColorValue, 0xFF000000);
+      expect(shapes[0].strokeWidth, 1.5);
+
+      expect(shapes[1].id, 'outline1');
+      expect(shapes[1].isOutline, isTrue);
+      expect(shapes[1].baseColorValue, 0xFF000000);
+    });
+
+    test('parses bundled penguin.svg regions cleanly', () async {
+      final svgSource =
+          await rootBundle.loadString('assets/coloring_pages/penguin.svg');
+      final shapes = parseSvgIsolate(svgSource);
+      expect(shapes, isNotEmpty);
+      expect(shapes.any((s) => !s.isOutline), isTrue);
+    });
+  });
+
+  group('DrawingToolsAndPaletteWidget', () {
+    testWidgets('renders all 7 tools and updates shades on color tap',
+        (tester) async {
+      String selectedTool = 'bucket_fill';
+      Color selectedColor = const Color(0xFF1E88E5);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => DrawingToolsAndPaletteWidget(
+                selectedTool: selectedTool,
+                selectedColor: selectedColor,
+                onToolSelected: (t) => setState(() => selectedTool = t),
+                onColorSelected: (c) => setState(() => selectedColor = c),
+                onWidthAdjustment: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      for (final label in [
+        'Eraser',
+        'Fill',
+        'Pencil',
+        'Brush',
+        'Glitter',
+        'Pattern',
+        'Marker',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+
+      await tester.tap(find.text('Eraser'));
+      await tester.pumpAndSettle();
+      expect(selectedTool, 'eraser');
+      expect(selectedColor, const Color(0xFFFFFFFF));
+
+      await tester.tap(find.text('Pencil'));
+      await tester.pumpAndSettle();
+      expect(selectedTool, 'pencil');
+      expect(selectedColor, const Color(0xFF1E88E5));
+    });
+  });
+
+  group('Gallery & Canvas Flow', () {
+    testWidgets('loads bundled templates and filters by tag', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GalleryScreen(
+            templateRepository: LocalTemplateRepository(),
+            storageRepository: _MemoryStorageRepository(),
+            exportService: _FakeExportService(),
+            shareService: _FakeShareService(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playful Penguin'), findsOneWidget);
+      expect(find.text('Rocket Adventure'), findsOneWidget);
+
+      await tester.tap(find.text('Space'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rocket Adventure'), findsOneWidget);
+      expect(find.text('Playful Penguin'), findsNothing);
+    });
+
+    testWidgets('opens SvgPaintScreen, fills region, and enables undo/save',
+        (tester) async {
+      SvgPaintScreen.debugSvgFetcher = (_) async => '''
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+          <path id="square" fill="#FFFFFF" stroke="#000000" stroke-width="2" d="M10,10 L190,10 L190,190 L10,190 Z"/>
+        </svg>
+      ''';
+      addTearDown(() => SvgPaintScreen.debugSvgFetcher = null);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SvgPaintScreen(
+            template: const ColoringTemplate(
+              id: 'test_square',
+              title: 'Test Square',
+              svgSource: 'test.svg',
+            ),
+            storageRepository: _MemoryStorageRepository(),
+            exportService: _FakeExportService(),
+            shareService: _FakeShareService(),
+          ),
+        ),
+      );
+
+      // Allow post-frame async isolate SVG parsing to complete.
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Loading illustration...'), findsNothing);
+      expect(find.byTooltip('Undo'), findsOneWidget);
+      expect(find.byTooltip('Save'), findsOneWidget);
+
+      IconButton findIconByTooltip(String tooltip) {
+        final tooltipFinder = find.byTooltip(tooltip);
+        final ancestor = find.ancestor(
+          of: tooltipFinder,
+          matching: find.byType(IconButton),
+        );
+        if (ancestor.evaluate().isNotEmpty) {
+          return tester.widget<IconButton>(ancestor.first);
+        }
+        return tester.widget<IconButton>(
+          find.descendant(
+            of: tooltipFinder,
+            matching: find.byType(IconButton),
+          ).first,
+        );
+      }
+
+      // Save & Undo should be disabled before any edit.
+      expect(findIconByTooltip('Undo').onPressed, isNull);
+      expect(findIconByTooltip('Save').onPressed, isNull);
+
+      // Tap the center of the InteractiveViewer canvas to bucket-fill the square.
+      final viewerCenter = tester.getCenter(find.byType(InteractiveViewer));
+      await tester.tapAt(viewerCenter);
+      await tester.pump();
+
+      expect(findIconByTooltip('Undo').onPressed, isNotNull);
+      expect(findIconByTooltip('Save').onPressed, isNotNull);
+
+      // Undo restores clean state.
+      await tester.tap(find.byTooltip('Undo'));
+      await tester.pump();
+      expect(findIconByTooltip('Undo').onPressed, isNull);
+    });
+  });
+}

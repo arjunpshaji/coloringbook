@@ -1,0 +1,2049 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:coloring_book_app/core/constants/app_assets.dart';
+import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
+import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
+import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
+import 'package:coloring_book_app/features/coloring/presentation/canvas/models/svg_shape.dart';
+import 'package:coloring_book_app/features/coloring/presentation/canvas/painters/canvas_painters.dart';
+import 'package:coloring_book_app/features/coloring/presentation/canvas/painters/stroke_painter.dart';
+import 'package:coloring_book_app/features/coloring/presentation/canvas/widgets/brush_size_dialog.dart';
+import 'package:coloring_book_app/features/coloring/presentation/canvas/widgets/drawing_tools_and_palette_widget.dart';
+import 'package:coloring_book_app/features/coloring/presentation/preview/colored_image_preview_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_drawing/path_drawing.dart';
+import 'package:responsive_builder/responsive_builder.dart';
+import 'package:screenshot/screenshot.dart';
+
+/// Interactive SVG vector-region coloring canvas with 4-tier GPU caching,
+/// undo/redo command history, adaptive landscape rails, and local-first save.
+class SvgPaintScreen extends StatefulWidget {
+  final ColoringTemplate template;
+  final SavedArtwork? existingArtwork;
+  final ArtworkStorageRepository storageRepository;
+  final GalleryExportService exportService;
+  final ShareService shareService;
+
+  @visibleForTesting
+  static Future<String> Function(String url)? debugSvgFetcher;
+
+  const SvgPaintScreen({
+    super.key,
+    required this.template,
+    this.existingArtwork,
+    required this.storageRepository,
+    required this.exportService,
+    required this.shareService,
+  });
+
+  @override
+  State<SvgPaintScreen> createState() => _SvgPaintScreenState();
+}
+
+class _SvgPaintScreenState extends State<SvgPaintScreen> {
+  late final TransformationController _transformationController;
+  final GlobalKey _viewportKey = GlobalKey();
+
+  List<SvgShape> _shapes = [];
+  Rect _combinedBounds = Rect.zero;
+  SvgShape? _selectedShape;
+  bool _loadingImage = true;
+  bool _isSavingArtwork = false;
+  bool _hasBeenReset = false;
+  bool _hasVisibleContent = false;
+  Uint8List? _blankCanvasBytes;
+  int _contentCheckSeq = 0;
+
+  SavedArtwork? _activeSavedArtwork;
+
+  final Map<String, List<Stroke>> _strokesByShape = {};
+  final Map<String, ValueNotifier<int>> _strokeNotifiers = {};
+  final ValueNotifier<int> _selectionVersion = ValueNotifier(0);
+  final ValueNotifier<int> _headerVersion = ValueNotifier(0);
+  final ValueNotifier<int> _fillsVersion = ValueNotifier(0);
+  final ValueNotifier<int> _totalActivePointers = ValueNotifier(0);
+
+  void _refreshHeader() => _headerVersion.value++;
+
+  Timer? _contentRefreshTimer;
+  static const Duration _kContentRefreshDelay = Duration(milliseconds: 600);
+
+  final Map<String, Color> _fillColors = {};
+  final Map<String, Color> _baseColors = {};
+
+  Color _brushColor = const Color(0xFF1E88E5);
+  double _brushWidth = 16.0;
+  String _selectedTool = 'bucket_fill';
+  int? _selectedPattern;
+  bool _panMode = false;
+
+  final List<CanvasAction> _undoStack = [];
+  final List<CanvasAction> _redoStack = [];
+
+  // 4-Tier GPU Caching State
+  final Map<String, ui.Picture?> _cachedPictures = {};
+  final Map<String, ui.Image?> _cachedImages = {};
+  final Map<String, int> _splitCounts = {};
+  final Map<String, int> _bakedStrokeCount = {};
+  final Map<String, Rect> _rasterRects = {};
+  final Map<String, int> _commitCounts = {};
+  final Map<String, double> _cachedImageScales = {};
+  final Set<String> _rasterizing = {};
+
+  double _bakeScale = 2.0;
+  static const double _kMaxBakePixels = 4000000;
+  static const double _kStrokeLayerMaxSide = 2048;
+  static const int _kFlattenEveryCommits = 5;
+  static const int _kRasterizeEveryCommits = 5;
+  static const int _kAutoSplitThreshold = 150;
+  static const double _kMaxZoom = 4.0;
+
+  ui.Image? _baseStrokeLayer;
+  double _baseLayerScale = 1.0;
+  final Set<String> _baseHiddenShapes = {};
+  int _resetGeneration = 0;
+
+  int _activePointers = 0;
+  final List<SvgShape> _pendingFillShapes = [];
+  int? _pendingFillPointer;
+  Offset? _pendingFillOrigin;
+
+  Stroke? _currentActiveStroke;
+  String? _currentActiveShapeId;
+
+  Timer? _repaintTimer;
+  DateTime? _lastRepaint;
+
+  static final CacheManager _svgCache = CacheManager(
+    Config(
+      'coloringSvgCache',
+      stalePeriod: const Duration(days: 30),
+      maxNrOfCacheObjects: 60,
+    ),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    _transformationController = TransformationController();
+    _activeSavedArtwork = widget.existingArtwork;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initializeCanvas());
+  }
+
+  Future<void> _initializeCanvas() async {
+    await _loadSvgShapes();
+    if (_activeSavedArtwork != null && mounted) {
+      await _loadSavedDrawing(_activeSavedArtwork!);
+    }
+    if (mounted) {
+      setState(() => _loadingImage = false);
+    }
+  }
+
+  Future<String?> _fetchSvgSource() async {
+    final source = widget.template.svgSource;
+    final fetcher = SvgPaintScreen.debugSvgFetcher;
+    if (fetcher != null) return fetcher(source);
+
+    if (widget.template.isAssetSvg) {
+      return rootBundle.loadString(source);
+    }
+
+    if (!kIsWeb) {
+      try {
+        final file = await _svgCache.getSingleFile(source);
+        return await file.readAsString();
+      } catch (e) {
+        debugPrint('SVG cache unavailable, fetching directly: $e');
+      }
+    }
+
+    final response = await http.get(Uri.parse(source));
+    if (response.statusCode != 200) {
+      return null;
+    }
+    return response.body;
+  }
+
+  Future<void> _loadSvgShapes() async {
+    try {
+      final svgSource = await _fetchSvgSource();
+      if (svgSource == null || !mounted) return;
+
+      final rawShapes = await compute(parseSvgIsolate, svgSource);
+
+      final shapes = <SvgShape>[];
+      Rect? combinedBounds;
+      final slice = Stopwatch()..start();
+
+      for (final raw in rawShapes) {
+        if (slice.elapsedMilliseconds > 8) {
+          await Future<void>.delayed(Duration.zero);
+          if (!mounted) return;
+          slice.reset();
+        }
+        final parsedPath = parseSvgPathData(raw.pathData);
+        final bounds = parsedPath.getBounds();
+        combinedBounds = combinedBounds == null
+            ? bounds
+            : combinedBounds.expandToInclude(bounds);
+
+        shapes.add(
+          SvgShape(
+            id: raw.id,
+            pathData: raw.pathData,
+            isOutline: raw.isOutline,
+            baseColor: Color(raw.baseColorValue),
+            strokeColor: raw.strokeColorValue != null
+                ? Color(raw.strokeColorValue!)
+                : null,
+            strokeWidth: raw.strokeWidth,
+            parsedPath: parsedPath,
+            bounds: bounds,
+          ),
+        );
+      }
+
+      for (final s in shapes) {
+        _rasterRects[s.id] = Rect.fromLTRB(
+          s.bounds.left.floorToDouble(),
+          s.bounds.top.floorToDouble(),
+          s.bounds.right.ceilToDouble(),
+          s.bounds.bottom.ceilToDouble(),
+        );
+        _strokesByShape.putIfAbsent(s.id, () => []);
+        _fillColors.putIfAbsent(s.id, () => s.baseColor);
+        _baseColors[s.id] = s.baseColor;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _shapes = shapes;
+        _combinedBounds = combinedBounds ?? Rect.zero;
+      });
+    } catch (e) {
+      debugPrint('Error loading SVG: $e');
+      if (mounted) {
+        ColoringSnackbar.show(
+          context,
+          message: 'Could not load illustration.',
+          type: ColoringSnackbarType.error,
+        );
+      }
+    }
+  }
+
+  Future<void> _loadSavedDrawing(SavedArtwork artwork) async {
+    try {
+      final data = await widget.storageRepository.loadDrawingJson(artwork);
+      if (data == null || !mounted) return;
+
+      final Map<String, dynamic> strokesData = data.containsKey('strokes')
+          ? Map<String, dynamic>.from(data['strokes'] as Map)
+          : <String, dynamic>{};
+      final Map<String, dynamic>? fillColorsData =
+          data.containsKey('fillColors')
+              ? Map<String, dynamic>.from(data['fillColors'] as Map)
+              : null;
+
+      final restored = <String, List<Stroke>>{};
+      strokesData.forEach((shapeId, list) {
+        final strokes = (list as List)
+            .map(
+              (item) => Stroke(
+                color: Color(item['color'] as int),
+                width: (item['width'] as num).toDouble(),
+                toolType: (item['brushType'] as String?) ?? 'normal',
+                points: (item['points'] as List)
+                    .map(
+                      (p) => Offset(
+                        (p['x'] as num).toDouble(),
+                        (p['y'] as num).toDouble(),
+                      ),
+                    )
+                    .toList(),
+              ),
+            )
+            .toList();
+        restored[shapeId] = strokes;
+      });
+
+      setState(() {
+        for (final entry in restored.entries) {
+          _strokesByShape[entry.key] = entry.value;
+        }
+        _cachedPictures.clear();
+        if (fillColorsData != null) {
+          fillColorsData.forEach((shapeId, colorValue) {
+            _fillColors[shapeId] = Color(colorValue as int);
+          });
+        }
+      });
+
+      final restoredIds = restored.keys.toList();
+      for (final shapeId in restoredIds) {
+        _rebuildCache(shapeId);
+        if ((restored[shapeId]?.length ?? 0) >= _kRasterizeEveryCommits) {
+          unawaited(_rasterizeShapeCache(shapeId));
+        }
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _fillsVersion.value++;
+        for (final shapeId in restoredIds) {
+          _strokeNotifiers.putIfAbsent(shapeId, () => ValueNotifier(0)).value++;
+        }
+      });
+
+      final strokeBytes =
+          await widget.storageRepository.loadStrokeLayerBytes(artwork);
+      if (strokeBytes != null && strokeBytes.isNotEmpty) {
+        final scale = (data['strokeLayerScale'] as num?)?.toDouble() ?? 1.0;
+        final codec = await ui.instantiateImageCodec(strokeBytes);
+        final frame = await codec.getNextFrame();
+        codec.dispose();
+        if (!mounted) {
+          frame.image.dispose();
+          return;
+        }
+        _baseStrokeLayer?.dispose();
+        _baseStrokeLayer = frame.image;
+        _baseLayerScale = scale;
+        for (final n in _strokeNotifiers.values) {
+          n.value++;
+        }
+      }
+
+      _scheduleContentRefresh();
+    } catch (e) {
+      debugPrint('Error restoring saved artwork: $e');
+    }
+  }
+
+  void _clearPendingFill() {
+    _pendingFillShapes.clear();
+    _pendingFillPointer = null;
+    _pendingFillOrigin = null;
+  }
+
+  // ---- 4-Tier GPU Caching Helpers ----
+
+  void _rebuildCache(String shapeId) {
+    _cachedPictures[shapeId]?.dispose();
+    final strokes = _strokesByShape[shapeId];
+    if (strokes == null || strokes.isEmpty) {
+      _cachedPictures[shapeId] = null;
+      _cachedImages[shapeId]?.dispose();
+      _cachedImages[shapeId] = null;
+      _bakedStrokeCount[shapeId] = 0;
+      _splitCounts[shapeId] = 0;
+      _commitCounts[shapeId] = 0;
+      return;
+    }
+
+    final bakedCount = _bakedStrokeCount[shapeId] ?? 0;
+    final cachedImg = _cachedImages[shapeId];
+
+    List<Stroke> strokesToReplay;
+    if (cachedImg != null && bakedCount > 0 && bakedCount <= strokes.length) {
+      if (bakedCount >= strokes.length) {
+        _cachedPictures[shapeId] = null;
+        return;
+      }
+      strokesToReplay = strokes.sublist(bakedCount);
+    } else {
+      if (bakedCount > strokes.length) {
+        _cachedImages[shapeId]?.dispose();
+        _cachedImages[shapeId] = null;
+        _bakedStrokeCount[shapeId] = 0;
+      }
+      strokesToReplay = strokes;
+    }
+
+    final recorder = ui.PictureRecorder();
+    StrokePainter(selectedTool: '', strokes: strokesToReplay)
+        .paint(Canvas(recorder), Size.zero);
+    _cachedPictures[shapeId] = recorder.endRecording();
+  }
+
+  Future<void> _rasterizeShapeCache(String shapeId) async {
+    if (_rasterizing.contains(shapeId)) return;
+
+    final rect = _rasterRects[shapeId];
+    if (rect == null) return;
+    final area = rect.width * rect.height;
+    if (area <= 0) return;
+
+    double k = _bakeScale;
+    if (area * k * k > _kMaxBakePixels) {
+      k = math.sqrt(_kMaxBakePixels / area);
+      if (k < _bakeScale / 2) return;
+    }
+    final w = (rect.width * k).ceil();
+    final h = (rect.height * k).ceil();
+
+    final snapshotCount = _strokesByShape[shapeId]?.length ?? 0;
+
+    final compositeRec = ui.PictureRecorder();
+    final cc = Canvas(compositeRec)..scale(k);
+    final oldImg = _cachedImages[shapeId];
+    if (oldImg != null) {
+      final oldK = _cachedImageScales[shapeId] ?? 1.0;
+      cc.drawImageRect(
+        oldImg,
+        Rect.fromLTWH(0, 0, oldImg.width.toDouble(), oldImg.height.toDouble()),
+        Rect.fromLTWH(0, 0, oldImg.width / oldK, oldImg.height / oldK),
+        CachedStrokePainter.imagePaint,
+      );
+    }
+    final currentPic = _cachedPictures[shapeId];
+    if (currentPic != null) {
+      cc.translate(-rect.left, -rect.top);
+      cc.drawPicture(currentPic);
+    }
+    final compositePic = compositeRec.endRecording();
+
+    _rasterizing.add(shapeId);
+    final generation = _resetGeneration;
+
+    try {
+      final img = await compositePic.toImage(w, h);
+      if (!mounted || _resetGeneration != generation) {
+        img.dispose();
+        return;
+      }
+
+      final currentCount = _strokesByShape[shapeId]?.length ?? 0;
+      if (snapshotCount > currentCount) {
+        img.dispose();
+        _cachedImages[shapeId]?.dispose();
+        _cachedImages[shapeId] = null;
+        _bakedStrokeCount[shapeId] = 0;
+      } else {
+        _cachedImages[shapeId]?.dispose();
+        _cachedImages[shapeId] = img;
+        _cachedImageScales[shapeId] = k;
+        _bakedStrokeCount[shapeId] = snapshotCount;
+        _splitCounts[shapeId] = 0;
+      }
+
+      _rebuildCache(shapeId);
+      _strokeNotifiers[shapeId]?.value++;
+    } catch (e) {
+      debugPrint('Rasterize failed for $shapeId: $e');
+    } finally {
+      compositePic.dispose();
+      _rasterizing.remove(shapeId);
+    }
+  }
+
+  void _incrementalBakeStroke(String shapeId, Stroke stroke) {
+    if (stroke.points.isEmpty) return;
+    final recorder = ui.PictureRecorder();
+    StrokePainter(selectedTool: '', strokes: [stroke])
+        .paint(Canvas(recorder), Size.zero);
+    final newPic = recorder.endRecording();
+
+    final existing = _cachedPictures[shapeId];
+    if (existing == null) {
+      _cachedPictures[shapeId] = newPic;
+    } else {
+      final merged = ui.PictureRecorder();
+      final mc = Canvas(merged);
+      mc.drawPicture(existing);
+      mc.drawPicture(newPic);
+      _cachedPictures[shapeId] = merged.endRecording();
+      existing.dispose();
+      newPic.dispose();
+    }
+  }
+
+  bool _isBaseVisible(SvgShape shape) =>
+      !shape.isOutline && !_baseHiddenShapes.contains(shape.id);
+
+  double _strokeLayerScaleFor(Rect bounds) {
+    final longest = math.max(bounds.right, bounds.bottom);
+    if (longest <= 0) return 1.0;
+    return math.min(math.max(2.0, _bakeScale), _kStrokeLayerMaxSide / longest);
+  }
+
+  Future<({Uint8List bytes, double scale})?> _renderStrokeLayerPng() async {
+    final bool hasAnyStrokes = _baseStrokeLayer != null ||
+        _strokesByShape.values.any((s) => s.isNotEmpty) ||
+        _cachedImages.values.any((i) => i != null);
+    if (!hasAnyStrokes) return null;
+
+    final scale = _strokeLayerScaleFor(_combinedBounds);
+    final w = (_combinedBounds.right * scale).ceil();
+    final h = (_combinedBounds.bottom * scale).ceil();
+    if (w <= 0 || h <= 0) return null;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(scale);
+    final clearPaint = Paint()..blendMode = BlendMode.clear;
+    for (final shape in _shapes) {
+      if (shape.isOutline) continue;
+      canvas
+        ..save()
+        ..clipPath(shape.parsedPath)
+        ..drawPath(shape.parsedPath, clearPaint);
+      CachedStrokePainter(
+        cachedPictures: _cachedPictures,
+        cachedImages: _cachedImages,
+        shapeId: shape.id,
+        imageOrigin: _rasterRects[shape.id]?.topLeft ?? Offset.zero,
+        cachedImageScales: _cachedImageScales,
+        shapeRect: _rasterRects[shape.id],
+        baseLayerGetter: () => _baseStrokeLayer,
+        baseLayerScaleGetter: () => _baseLayerScale,
+        isBaseVisibleGetter: () => _isBaseVisible(shape),
+        activeShapeIdGetter: () => null,
+        activeStrokeGetter: () => null,
+        useSaveLayer: true,
+      ).paint(canvas, Size.zero);
+      canvas.restore();
+    }
+
+    final picture = recorder.endRecording();
+    ui.Image? image;
+    try {
+      image = await picture.toImage(w, h);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) return null;
+      return (bytes: data.buffer.asUint8List(), scale: scale);
+    } finally {
+      picture.dispose();
+      image?.dispose();
+    }
+  }
+
+  void _rebakeIfHeavy(String shapeId) {
+    if (_cachedImages[shapeId] != null) return;
+    final count = _strokesByShape[shapeId]?.length ?? 0;
+    if (count >= _kRasterizeEveryCommits) {
+      unawaited(_rasterizeShapeCache(shapeId));
+    }
+  }
+
+  void _commitStroke(String shapeId, Stroke stroke) {
+    _incrementalBakeStroke(shapeId, stroke);
+    final commits = (_commitCounts[shapeId] ?? 0) + 1;
+    _commitCounts[shapeId] = commits;
+    if (commits % _kFlattenEveryCommits == 0) {
+      _rebuildCache(shapeId);
+    }
+    if (commits % _kRasterizeEveryCommits == 0) {
+      unawaited(_rasterizeShapeCache(shapeId));
+    }
+  }
+
+  void _autoSplitActiveStroke(String shapeId) {
+    final list = _strokesByShape[shapeId];
+    if (list == null || list.isEmpty) return;
+    final segment = list.last;
+    if (segment.points.length < 2) return;
+
+    _incrementalBakeStroke(shapeId, segment);
+
+    final splits = (_splitCounts[shapeId] ?? 0) + 1;
+    _splitCounts[shapeId] = splits;
+    if (splits % 5 == 0) {
+      _rebuildCache(shapeId);
+      unawaited(_rasterizeShapeCache(shapeId));
+    }
+
+    final continuation = Stroke(
+      points: [segment.points.last],
+      color: segment.color,
+      width: segment.width,
+      toolType: segment.toolType,
+    );
+    list.add(continuation);
+    _currentActiveStroke = continuation;
+
+    final last = _undoStack.isNotEmpty ? _undoStack.last : null;
+    if (last is StrokeAction &&
+        last.shapeId == shapeId &&
+        last.strokes.contains(segment)) {
+      last.strokes.add(continuation);
+    } else {
+      _undoStack.add(StrokeAction(shapeId: shapeId, stroke: continuation));
+      if (_undoStack.length > 50) _undoStack.removeAt(0);
+    }
+  }
+
+  // ---- Drawing & Fill Actions ----
+
+  void _startStroke(String shapeId, Offset point) {
+    final list = _strokesByShape.putIfAbsent(shapeId, () => []);
+
+    final String toolType = switch (_selectedTool) {
+      'eraser' => 'eraser',
+      'marker' => 'marker',
+      'pencil' => 'normal',
+      'brush' => 'brush',
+      'glitter' => 'glitter',
+      'pattern_1' => 'pattern_1',
+      'pattern_2' => 'pattern_2',
+      'pattern_3' => 'pattern_3',
+      'pattern_4' => 'pattern_4',
+      'pattern_5' => 'pattern_5',
+      'pattern_6' => 'pattern_6',
+      'pattern_7' => 'pattern_7',
+      'pattern_8' => 'pattern_8',
+      _ => 'normal',
+    };
+
+    final newStroke = Stroke(
+      points: [point],
+      color: _brushColor,
+      width: _brushWidth,
+      toolType: toolType,
+    );
+
+    list.add(newStroke);
+    _undoStack.add(StrokeAction(shapeId: shapeId, stroke: newStroke));
+    if (_undoStack.length > 50) _undoStack.removeAt(0);
+    _redoStack.clear();
+
+    _currentActiveStroke = newStroke;
+    _currentActiveShapeId = shapeId;
+  }
+
+  void _appendStrokePoint(String shapeId, Offset point) {
+    final list = _strokesByShape[shapeId];
+    if (list == null || list.isEmpty) return;
+    final pts = list.last.points;
+    if (pts.isNotEmpty && (pts.last - point).distanceSquared < 4.0) return;
+    pts.add(point);
+    if (pts.length >= _kAutoSplitThreshold) {
+      _autoSplitActiveStroke(shapeId);
+    }
+  }
+
+  void _cancelCurrentStroke() {
+    if (_currentActiveStroke != null && _currentActiveShapeId != null) {
+      final sid = _currentActiveShapeId!;
+      final strokes = _strokesByShape[sid];
+      if (strokes != null) {
+        strokes.remove(_currentActiveStroke);
+        _strokeNotifiers[sid]?.value++;
+      }
+
+      final last = _undoStack.isNotEmpty ? _undoStack.last : null;
+      if (last is StrokeAction && last.strokes.remove(_currentActiveStroke)) {
+        if (last.strokes.isEmpty) _undoStack.removeLast();
+      }
+
+      _currentActiveStroke = null;
+      _currentActiveShapeId = null;
+    }
+  }
+
+  void _applyBucketFill(SvgShape shape) {
+    if (shape.isOutline) return;
+
+    final oldColor = _fillColors[shape.id] ?? shape.baseColor;
+    final newColor = _brushColor;
+
+    final clearedStrokes = List<Stroke>.from(_strokesByShape[shape.id] ?? []);
+    _strokesByShape[shape.id]?.clear();
+    _rebuildCache(shape.id);
+    final bool hidBaseLayer =
+        _baseStrokeLayer != null && _baseHiddenShapes.add(shape.id);
+
+    _fillColors[shape.id] = newColor;
+    _fillsVersion.value++;
+    _strokeNotifiers[shape.id]?.value++;
+
+    _undoStack.add(
+      FillAction(
+        shapeId: shape.id,
+        oldColor: oldColor,
+        newColor: newColor,
+        clearedStrokes: clearedStrokes,
+        hidBaseLayer: hidBaseLayer,
+      ),
+    );
+    if (_undoStack.length > 50) _undoStack.removeAt(0);
+    _redoStack.clear();
+
+    _hasVisibleContent = true;
+    _refreshHeader();
+  }
+
+  void _scheduleRepaint() {
+    if (!mounted || _currentActiveShapeId == null) return;
+    final sid = _currentActiveShapeId!;
+    final now = DateTime.now();
+    final timeSinceLast = _lastRepaint == null
+        ? const Duration(milliseconds: 100)
+        : now.difference(_lastRepaint!);
+
+    if (timeSinceLast.inMilliseconds >= 16) {
+      _lastRepaint = now;
+      _strokeNotifiers[sid]?.value++;
+    } else {
+      if (_repaintTimer?.isActive ?? false) return;
+      _repaintTimer = Timer(
+        Duration(milliseconds: 16 - timeSinceLast.inMilliseconds),
+        () {
+          if (mounted && _currentActiveShapeId != null) {
+            _lastRepaint = DateTime.now();
+            _strokeNotifiers[_currentActiveShapeId!]?.value++;
+          }
+        },
+      );
+    }
+  }
+
+  // ---- Smart Save Enable & Blank Detection ----
+
+  bool _strokeRendersVisibly(Stroke s) =>
+      s.points.length >= 2 || s.toolType.startsWith('pattern');
+
+  bool _isEraserStroke(Stroke s) => s.toolType == 'eraser';
+
+  bool get _canSaveArtwork =>
+      _hasBeenReset ||
+      _undoStack.any((a) => a is FillAction) ||
+      (_hasVisibleContent &&
+          _undoStack.any(
+            (a) => a is StrokeAction && _strokeRendersVisibly(a.stroke),
+          ));
+
+  void _updateContentAfterStroke(Stroke stroke) {
+    if (_isEraserStroke(stroke)) {
+      _scheduleContentRefresh();
+    } else if (_strokeRendersVisibly(stroke) && !_hasVisibleContent) {
+      _hasVisibleContent = true;
+    }
+  }
+
+  void _scheduleContentRefresh() {
+    _contentRefreshTimer?.cancel();
+    _contentRefreshTimer = Timer(_kContentRefreshDelay, () {
+      if (mounted) _refreshHasVisibleContent();
+    });
+  }
+
+  Future<void> _refreshHasVisibleContent() async {
+    final seq = ++_contentCheckSeq;
+    final visibleStrokes = _strokesByShape.values
+        .expand((l) => l)
+        .where(_strokeRendersVisibly)
+        .toList();
+
+    bool result;
+    if (visibleStrokes.isEmpty) {
+      result = _baseStrokeLayer != null;
+    } else if (!visibleStrokes.any(_isEraserStroke)) {
+      result = true;
+    } else {
+      try {
+        result = !(await _canvasMatchesBlank());
+      } catch (e) {
+        result = true;
+      }
+    }
+
+    if (!mounted || seq != _contentCheckSeq) return;
+    if (result != _hasVisibleContent) {
+      _hasVisibleContent = result;
+      _refreshHeader();
+    }
+  }
+
+  Future<bool> _canvasMatchesBlank() async {
+    const double checkSize = 200.0;
+    final controller = ScreenshotController();
+
+    _blankCanvasBytes ??= await controller.captureFromWidget(
+      Material(
+        color: Colors.transparent,
+        child: _buildExportWidget(
+          size: checkSize,
+          includeStrokes: false,
+          includeWatermark: false,
+        ),
+      ),
+      pixelRatio: 1.0,
+      targetSize: const Size(checkSize, checkSize),
+    );
+
+    final current = await controller.captureFromWidget(
+      Material(
+        color: Colors.transparent,
+        child: _buildExportWidget(
+          size: checkSize,
+          includeWatermark: false,
+        ),
+      ),
+      pixelRatio: 1.0,
+      targetSize: const Size(checkSize, checkSize),
+    );
+
+    if (listEquals(current, _blankCanvasBytes)) return true;
+
+    final blankImg = await decodeImageFromList(_blankCanvasBytes!);
+    final currentImg = await decodeImageFromList(current);
+    try {
+      if (blankImg.width != currentImg.width ||
+          blankImg.height != currentImg.height) {
+        return false;
+      }
+      final blankData =
+          await blankImg.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final currentData =
+          await currentImg.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (blankData == null || currentData == null) return false;
+
+      final a = blankData.buffer.asUint8List();
+      final b = currentData.buffer.asUint8List();
+      int differingPixels = 0;
+      final allowed = (blankImg.width * blankImg.height) ~/ 2000;
+      for (int i = 0; i < a.length; i += 4) {
+        if ((a[i] - b[i]).abs() > 3 ||
+            (a[i + 1] - b[i + 1]).abs() > 3 ||
+            (a[i + 2] - b[i + 2]).abs() > 3) {
+          if (++differingPixels > allowed) return false;
+        }
+      }
+      return true;
+    } finally {
+      blankImg.dispose();
+      currentImg.dispose();
+    }
+  }
+
+  // ---- Undo / Redo / Reset / Zoom ----
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    final lastAction = _undoStack.removeLast();
+    if (lastAction is StrokeAction) {
+      final strokes = _strokesByShape[lastAction.shapeId];
+      if (strokes != null && strokes.isNotEmpty) {
+        for (final piece in lastAction.strokes.reversed) {
+          if (strokes.isNotEmpty && identical(strokes.last, piece)) {
+            strokes.removeLast();
+          } else {
+            strokes.remove(piece);
+          }
+        }
+        _rebuildCache(lastAction.shapeId);
+        _rebakeIfHeavy(lastAction.shapeId);
+        _strokeNotifiers[lastAction.shapeId]?.value++;
+      }
+      _redoStack.add(lastAction);
+    } else if (lastAction is FillAction) {
+      _fillColors[lastAction.shapeId] = lastAction.oldColor;
+      if (lastAction.clearedStrokes.isNotEmpty) {
+        _strokesByShape[lastAction.shapeId] =
+            List<Stroke>.from(lastAction.clearedStrokes);
+        _rebuildCache(lastAction.shapeId);
+        _rebakeIfHeavy(lastAction.shapeId);
+        _strokeNotifiers[lastAction.shapeId]?.value++;
+      }
+      if (lastAction.hidBaseLayer) {
+        _baseHiddenShapes.remove(lastAction.shapeId);
+        _strokeNotifiers[lastAction.shapeId]?.value++;
+      }
+      _redoStack.add(lastAction);
+    }
+    _selectionVersion.value++;
+    _fillsVersion.value++;
+    _refreshHeader();
+    _scheduleContentRefresh();
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    final action = _redoStack.removeLast();
+    if (action is StrokeAction) {
+      _strokesByShape[action.shapeId]?.addAll(action.strokes);
+      _rebuildCache(action.shapeId);
+      _rebakeIfHeavy(action.shapeId);
+      _strokeNotifiers[action.shapeId]?.value++;
+    } else if (action is FillAction) {
+      _fillColors[action.shapeId] = action.newColor;
+      if (action.clearedStrokes.isNotEmpty) {
+        _strokesByShape[action.shapeId]?.clear();
+        _rebuildCache(action.shapeId);
+        _strokeNotifiers[action.shapeId]?.value++;
+      }
+      if (action.hidBaseLayer) {
+        _baseHiddenShapes.add(action.shapeId);
+        _strokeNotifiers[action.shapeId]?.value++;
+      }
+    }
+    _undoStack.add(action);
+    if (_undoStack.length > 50) _undoStack.removeAt(0);
+    _selectionVersion.value++;
+    _fillsVersion.value++;
+    _refreshHeader();
+    _scheduleContentRefresh();
+  }
+
+  void _reset() {
+    for (final pic in _cachedPictures.values) {
+      pic?.dispose();
+    }
+    for (final img in _cachedImages.values) {
+      img?.dispose();
+    }
+    _baseStrokeLayer?.dispose();
+    _baseStrokeLayer = null;
+    _baseHiddenShapes.clear();
+    _resetGeneration++;
+    _rasterizing.clear();
+    _strokesByShape.clear();
+    _cachedPictures.clear();
+    _cachedImages.clear();
+    _bakedStrokeCount.clear();
+    _splitCounts.clear();
+    _commitCounts.clear();
+    _undoStack.clear();
+    _redoStack.clear();
+    _contentCheckSeq++;
+    _hasVisibleContent = false;
+
+    _fillColors
+      ..clear()
+      ..addAll(_baseColors);
+
+    for (final n in _strokeNotifiers.values) {
+      n.value++;
+    }
+    _selectionVersion.value++;
+    _fillsVersion.value++;
+
+    if (_activeSavedArtwork != null) {
+      _hasBeenReset = true;
+    }
+
+    setState(() {});
+
+    if (_activeSavedArtwork != null) {
+      ColoringSnackbar.show(
+        context,
+        message: 'Canvas cleared. Tap Save to update your saved artwork.',
+        type: ColoringSnackbarType.info,
+      );
+    }
+  }
+
+  void _zoomIn() => _zoomBy(0.2);
+  void _zoomOut() => _zoomBy(-0.2);
+
+  void _zoomBy(double step) {
+    final current = _transformationController.value;
+    final currentScale = current.getMaxScaleOnAxis();
+    final newScale = (currentScale + step).clamp(1.0, _kMaxZoom);
+    if (newScale == currentScale) return;
+
+    final Matrix4 next;
+    if (newScale <= 1.0) {
+      next = Matrix4.identity();
+    } else {
+      final box = _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+      final center = box == null || !box.hasSize
+          ? Offset.zero
+          : box.size.center(Offset.zero);
+      final factor = newScale / currentScale;
+      next = Matrix4.identity()
+        ..translateByDouble(center.dx, center.dy, 0, 1)
+        ..scaleByDouble(factor, factor, 1, 1)
+        ..translateByDouble(-center.dx, -center.dy, 0, 1)
+        ..multiply(current);
+    }
+
+    _transformationController.value = next;
+    _refreshHeader();
+  }
+
+  // ---- Save & Export ----
+
+  Future<void> _saveArtwork({bool popAfterSave = false}) async {
+    if (_isSavingArtwork) return;
+    setState(() => _isSavingArtwork = true);
+    HapticFeedback.lightImpact();
+
+    ColoringSnackbar.show(
+      context,
+      message: 'Saving your artwork...',
+      type: ColoringSnackbarType.loading,
+      duration: const Duration(seconds: 20),
+    );
+
+    try {
+      final strokeLayer = await _renderStrokeLayerPng();
+
+      final fillColorsJson = <String, dynamic>{};
+      for (final entry in _fillColors.entries) {
+        final base = _baseColors[entry.key] ?? const Color(0xFFFFFFFF);
+        if (entry.value != base) {
+          fillColorsJson[entry.key] = entry.value.toARGB32();
+        }
+      }
+
+      final drawingData = <String, dynamic>{
+        'strokes': <String, dynamic>{},
+        'fillColors': fillColorsJson,
+        if (strokeLayer != null) 'strokeLayerScale': strokeLayer.scale,
+      };
+
+      const double exportSize = 1024.0;
+      final screenshotController = ScreenshotController();
+      final Uint8List previewBytes =
+          await screenshotController.captureFromWidget(
+        Material(
+          color: Colors.transparent,
+          child: _buildExportWidget(size: exportSize),
+        ),
+        pixelRatio: 2.0,
+        targetSize: const Size(exportSize, exportSize),
+      );
+
+      final saved = await widget.storageRepository.saveArtwork(
+        template: widget.template,
+        existingArtworkId: _activeSavedArtwork?.id,
+        drawingJson: drawingData,
+        strokeLayerPngBytes: strokeLayer?.bytes,
+        previewPngBytes: previewBytes,
+      );
+
+      if (!mounted) return;
+      _activeSavedArtwork = saved;
+      _hasBeenReset = false;
+      setState(() => _isSavingArtwork = false);
+
+      ColoringSnackbar.show(
+        context,
+        message: 'Artwork saved!',
+        type: ColoringSnackbarType.success,
+      );
+
+      if (popAfterSave) {
+        Navigator.pop(context, true);
+        return;
+      }
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ColoredImagePreviewScreen(
+            artwork: saved,
+            previewBytes: previewBytes,
+            storageRepository: widget.storageRepository,
+            exportService: widget.exportService,
+            shareService: widget.shareService,
+            onOpenArtwork: (selectedArtwork) {
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SvgPaintScreen(
+                    template: ColoringTemplate(
+                      id: selectedArtwork.templateId,
+                      title: selectedArtwork.title,
+                      svgSource: selectedArtwork.svgSource,
+                      isAssetSvg: selectedArtwork.isAssetSvg,
+                    ),
+                    existingArtwork: selectedArtwork,
+                    storageRepository: widget.storageRepository,
+                    exportService: widget.exportService,
+                    shareService: widget.shareService,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Failed to save artwork: $e');
+      if (!mounted) return;
+      setState(() => _isSavingArtwork = false);
+      ColoringSnackbar.show(
+        context,
+        message: 'Could not save artwork. Please try again.',
+        type: ColoringSnackbarType.error,
+      );
+    }
+  }
+
+  Widget _buildExportWidget({
+    required double size,
+    bool includeStrokes = true,
+    bool includeWatermark = true,
+  }) {
+    final bounds = _combinedBounds;
+    final contentW = bounds.width == 0 ? 1.0 : bounds.width;
+    final contentH = bounds.height == 0 ? 1.0 : bounds.height;
+
+    final scaleX = size / contentW;
+    final scaleY = size / contentH;
+    double scale = math.min(scaleX, scaleY) - 0.05;
+    if (scale <= 0) scale = 0.01;
+
+    final scaledW = contentW * scale;
+    final scaledH = contentH * scale;
+    final dx = (size - scaledW) / 2 - (bounds.left * scale);
+    final dy = (size - scaledH) / 2 - (bounds.top * scale);
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Container(
+        color: Colors.white,
+        child: Stack(
+          children: [
+            Transform(
+              transform: Matrix4.identity()
+                ..translateByDouble(dx, dy, 0, 1)
+                ..scaleByDouble(scale, scale, 1, 1),
+              child: Stack(
+                children: [
+                  for (final shape in _shapes) ...[
+                    CustomPaint(
+                      painter: FillPainter(
+                        path: shape.parsedPath,
+                        fillColor: _fillColors[shape.id] ?? Colors.transparent,
+                      ),
+                    ),
+                    if (includeStrokes && !shape.isOutline)
+                      CustomPaint(
+                        painter: CachedStrokePainter(
+                          cachedPictures: _cachedPictures,
+                          cachedImages: _cachedImages,
+                          shapeId: shape.id,
+                          clipPath: shape.parsedPath,
+                          imageOrigin:
+                              _rasterRects[shape.id]?.topLeft ?? Offset.zero,
+                          cachedImageScales: _cachedImageScales,
+                          shapeRect: _rasterRects[shape.id],
+                          baseLayerGetter: () => _baseStrokeLayer,
+                          baseLayerScaleGetter: () => _baseLayerScale,
+                          isBaseVisibleGetter: () => _isBaseVisible(shape),
+                          activeShapeIdGetter: () => null,
+                          activeStrokeGetter: () => null,
+                          useSaveLayer: true,
+                        ),
+                      ),
+                  ],
+                  CustomPaint(
+                    painter: OutlineOverlayPainter(shapes: _shapes),
+                  ),
+                ],
+              ),
+            ),
+            if (includeWatermark)
+              Positioned(
+                bottom: 16,
+                right: 20,
+                child: Opacity(
+                  opacity: 0.6,
+                  child: Text(
+                    'Coloured with Color Studio',
+                    style: TextStyle(
+                      fontSize: size * (9 / 400),
+                      fontWeight: FontWeight.w400,
+                      fontFamily: 'Fredoka',
+                      color: AppColors.coloringWatermark,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---- Modals & Dialogs ----
+
+  Future<bool> _showExitDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Save Your Work?',
+          style: TextStyle(
+            fontFamily: 'Fredoka',
+            fontWeight: FontWeight.w600,
+            color: AppColors.textHighEmphasisLight,
+          ),
+        ),
+        content: const Text(
+          'You have unsaved colors on your canvas. Would you like to save before leaving?',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            color: AppColors.textGrey,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              Navigator.pop(ctx, true);
+            },
+            child: const Text(
+              "Don't Save",
+              style: TextStyle(
+                fontFamily: 'Fredoka',
+                color: AppColors.textHighEmphasisLight,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              HapticFeedback.lightImpact();
+              Navigator.pop(ctx, false);
+              await _saveArtwork(popAfterSave: true);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+            ),
+            child: const Text(
+              'Save & Exit',
+              style: TextStyle(
+                fontFamily: 'Fredoka',
+                color: AppColors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<bool> _showResetWarningDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        title: const Text(
+          'Reset Artwork?',
+          style: TextStyle(
+            fontFamily: 'Fredoka',
+            fontSize: 22,
+            fontWeight: FontWeight.w500,
+            color: AppColors.primary,
+          ),
+        ),
+        content: const Text(
+          'This will clear all colors and brush strokes on this page.',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 15,
+            color: AppColors.textHighEmphasisLight,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              Navigator.pop(ctx, false);
+            },
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              Navigator.pop(ctx, true);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  void _showBrushSizePicker(
+    BuildContext context,
+    SizingInformation sizingInformation,
+  ) {
+    HapticFeedback.lightImpact();
+    final isDesktop =
+        sizingInformation.deviceScreenType == DeviceScreenType.desktop;
+    final content = BrushSizePickerContent(
+      initialWidth: _brushWidth,
+      brushColor: _brushColor,
+      isEraser: _selectedTool == 'eraser',
+      onApply: (width) => setState(() => _brushWidth = width),
+    );
+
+    if (isDesktop) {
+      showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: content,
+          ),
+        ),
+      );
+    } else {
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (_) => content,
+      );
+    }
+  }
+
+  void _showPatternPicker(ValueChanged<int> onPatternSelected) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => OrientationBuilder(
+        builder: (ctx, orientation) {
+          final isLandscape = orientation == Orientation.landscape;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              16,
+              20,
+              MediaQuery.of(ctx).padding.bottom + 28,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 50,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Select Pattern',
+                  style: TextStyle(
+                    fontFamily: 'Fredoka',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: isLandscape ? 8 : 4,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 1,
+                  ),
+                  itemCount: AppAssets.patternIcons.length,
+                  itemBuilder: (_, index) {
+                    final isSelected = _selectedPattern == index;
+                    return GestureDetector(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        Navigator.pop(ctx);
+                        onPatternSelected(index);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : Colors.grey.shade300,
+                            width: 2,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SvgPicture.asset(
+                            AppAssets.patternIcons[index],
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _onToolSelected(String tool) {
+    switch (tool) {
+      case 'eraser':
+        _brushWidth = 18;
+        _brushColor = const Color(0xFFFFFFFF);
+        setState(() => _selectedTool = tool);
+        break;
+      case 'marker':
+        _brushWidth = 18;
+        setState(() => _selectedTool = tool);
+        break;
+      case 'pencil':
+        _brushWidth = 5;
+        setState(() => _selectedTool = tool);
+        break;
+      case 'brush':
+        _brushWidth = 10;
+        setState(() => _selectedTool = tool);
+        break;
+      case 'glitter':
+        _brushWidth = 14;
+        setState(() => _selectedTool = tool);
+        break;
+      case 'bucket_fill':
+        setState(() => _selectedTool = tool);
+        break;
+      case 'pattern':
+        _brushWidth = 10;
+        _showPatternPicker((index) {
+          setState(() {
+            _selectedPattern = index;
+            _selectedTool = 'pattern_${index + 1}';
+          });
+        });
+        break;
+    }
+  }
+
+  // ---- Build ----
+
+  @override
+  void dispose() {
+    for (final pic in _cachedPictures.values) {
+      pic?.dispose();
+    }
+    _cachedPictures.clear();
+    for (final img in _cachedImages.values) {
+      img?.dispose();
+    }
+    _cachedImages.clear();
+    _baseStrokeLayer?.dispose();
+    _baseStrokeLayer = null;
+    _repaintTimer?.cancel();
+    _contentRefreshTimer?.cancel();
+    for (final n in _strokeNotifiers.values) {
+      n.dispose();
+    }
+    _selectionVersion.dispose();
+    _headerVersion.dispose();
+    _fillsVersion.dispose();
+    _totalActivePointers.dispose();
+    _transformationController.dispose();
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: SystemUiOverlay.values,
+    );
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ResponsiveBuilder(
+      builder: (context, sizingInformation) {
+        final isDesktop =
+            sizingInformation.deviceScreenType == DeviceScreenType.desktop;
+        final isTablet =
+            sizingInformation.deviceScreenType == DeviceScreenType.tablet;
+
+        return PopScope(
+          canPop: !_isSavingArtwork && !_canSaveArtwork,
+          onPopInvokedWithResult: (didPop, result) async {
+            if (didPop || _isSavingArtwork) return;
+            final shouldExit = await _showExitDialog();
+            if (shouldExit && context.mounted) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: AppColors.screenGradient,
+            ),
+            child: OrientationBuilder(
+              builder: (context, orientation) {
+                final isLandscape = orientation == Orientation.landscape;
+
+                return Scaffold(
+                  backgroundColor: Colors.transparent,
+                  body: SafeArea(
+                    child: Stack(
+                      children: [
+                        Column(
+                          children: [
+                            ValueListenableBuilder<int>(
+                              valueListenable: _headerVersion,
+                              builder: (context, _, _) => AbsorbPointer(
+                                absorbing: _isSavingArtwork,
+                                child: _buildHeader(isTablet: isTablet),
+                              ),
+                            ),
+                            Expanded(
+                              child: isLandscape
+                                  ? Row(
+                                      children: [
+                                        AbsorbPointer(
+                                          absorbing: _isSavingArtwork,
+                                          child: LandscapeToolRail(
+                                            selectedTool: _selectedTool,
+                                            isDesktop: isDesktop,
+                                            onToolSelected: _onToolSelected,
+                                            onWidthAdjustment: () =>
+                                                _showBrushSizePicker(
+                                              context,
+                                              sizingInformation,
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(child: _buildCanvasViewport()),
+                                        AbsorbPointer(
+                                          absorbing: _isSavingArtwork,
+                                          child: LandscapeColorRail(
+                                            selectedTool: _selectedTool,
+                                            selectedColor: _brushColor,
+                                            onColorSelected: (color) =>
+                                                setState(
+                                              () => _brushColor = color,
+                                            ),
+                                            onToolSelected: _onToolSelected,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      children: [
+                                        Expanded(child: _buildCanvasViewport()),
+                                        AbsorbPointer(
+                                          absorbing: _isSavingArtwork,
+                                          child: DrawingToolsAndPaletteWidget(
+                                            selectedTool: _selectedTool,
+                                            selectedColor: _brushColor,
+                                            isDesktop: isDesktop,
+                                            onToolSelected: _onToolSelected,
+                                            onColorSelected: (color) =>
+                                                setState(
+                                              () => _brushColor = color,
+                                            ),
+                                            onWidthAdjustment: () =>
+                                                _showBrushSizePicker(
+                                              context,
+                                              sizingInformation,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                      ],
+                                    ),
+                            ),
+                          ],
+                        ),
+                        if (_loadingImage)
+                          Container(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            child: const Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircularProgressIndicator(
+                                    color: AppColors.primary,
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'Loading illustration...',
+                                    style: TextStyle(
+                                      fontFamily: 'Fredoka',
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.textHighEmphasisLight,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeader({required bool isTablet}) {
+    final double iconSize = isTablet ? 36.0 : 28.0;
+    final bool saveDisabled = _isSavingArtwork || !_canSaveArtwork;
+    final currentScale = _transformationController.value.getMaxScaleOnAxis();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          IconButton(
+            tooltip: 'Back',
+            onPressed: _isSavingArtwork
+                ? null
+                : () async {
+                    HapticFeedback.lightImpact();
+                    if (!_canSaveArtwork) {
+                      Navigator.pop(context);
+                    } else {
+                      final exit = await _showExitDialog();
+                      if (exit && mounted) {
+                        Navigator.pop(context);
+                      }
+                    }
+                  },
+            icon: Icon(
+              Icons.arrow_back_rounded,
+              color: AppColors.textGrey,
+              size: iconSize,
+            ),
+          ),
+          IconButton(
+            tooltip: _panMode ? 'Switch to Draw' : 'Pan Canvas',
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              setState(() => _panMode = !_panMode);
+            },
+            icon: Icon(
+              _panMode ? Icons.pan_tool_rounded : Icons.pan_tool_outlined,
+              size: iconSize - 2,
+              color: _panMode
+                  ? AppColors.primary
+                  : AppColors.textGrey.withValues(alpha: 0.55),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Zoom Out',
+            onPressed: currentScale <= 1.0 ? null : _zoomOut,
+            icon: SvgPicture.asset(
+              AppAssets.zoomOutIcon,
+              width: iconSize,
+              height: iconSize,
+              colorFilter: ColorFilter.mode(
+                currentScale <= 1.0 ? Colors.grey.shade400 : AppColors.primary,
+                BlendMode.srcIn,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Zoom In',
+            onPressed: currentScale >= _kMaxZoom ? null : _zoomIn,
+            icon: SvgPicture.asset(
+              AppAssets.zoomInIcon,
+              width: iconSize,
+              height: iconSize,
+              colorFilter: ColorFilter.mode(
+                currentScale >= _kMaxZoom
+                    ? Colors.grey.shade400
+                    : AppColors.primary,
+                BlendMode.srcIn,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Undo',
+            onPressed: _undoStack.isEmpty
+                ? null
+                : () {
+                    HapticFeedback.lightImpact();
+                    _undo();
+                  },
+            icon: SvgPicture.asset(
+              AppAssets.undoIcon,
+              width: iconSize,
+              height: iconSize,
+              colorFilter: ColorFilter.mode(
+                _undoStack.isNotEmpty
+                    ? AppColors.primaryVariantLight
+                    : AppColors.neutralGray.withValues(alpha: 0.3),
+                BlendMode.srcIn,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Redo',
+            onPressed: _redoStack.isEmpty
+                ? null
+                : () {
+                    HapticFeedback.lightImpact();
+                    _redo();
+                  },
+            icon: Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.rotationY(math.pi),
+              child: SvgPicture.asset(
+                AppAssets.undoIcon,
+                width: iconSize,
+                height: iconSize,
+                colorFilter: ColorFilter.mode(
+                  _redoStack.isNotEmpty
+                      ? AppColors.primaryVariantLight
+                      : AppColors.neutralGray.withValues(alpha: 0.3),
+                  BlendMode.srcIn,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Reset',
+            onPressed: () async {
+              HapticFeedback.lightImpact();
+              final confirm = await _showResetWarningDialog();
+              if (confirm) _reset();
+            },
+            icon: SvgPicture.asset(
+              AppAssets.resetIcon,
+              width: iconSize,
+              height: iconSize,
+              colorFilter: const ColorFilter.mode(
+                AppColors.primaryVariantLight,
+                BlendMode.srcIn,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Save',
+            onPressed: saveDisabled ? null : () => _saveArtwork(),
+            icon: Opacity(
+              opacity: saveDisabled ? 0.35 : 1.0,
+              child: SvgPicture.asset(
+                AppAssets.saveIcon,
+                width: iconSize,
+                height: iconSize,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCanvasViewport() {
+    return AbsorbPointer(
+      absorbing: _isSavingArtwork,
+      child: Listener(
+        key: _viewportKey,
+        onPointerDown: (event) {
+          _totalActivePointers.value++;
+          if (_pendingFillPointer != null &&
+              _pendingFillPointer != event.pointer) {
+            _clearPendingFill();
+          }
+        },
+        onPointerUp: (_) {
+          _totalActivePointers.value =
+              (_totalActivePointers.value - 1).clamp(0, 999);
+        },
+        onPointerCancel: (_) {
+          _totalActivePointers.value =
+              (_totalActivePointers.value - 1).clamp(0, 999);
+        },
+        child: ValueListenableBuilder<int>(
+          valueListenable: _totalActivePointers,
+          builder: (_, pointerCount, canvasChild) => InteractiveViewer(
+            transformationController: _transformationController,
+            maxScale: _kMaxZoom,
+            minScale: 0.5,
+            panEnabled: _panMode || pointerCount > 1,
+            scaleEnabled: true,
+            onInteractionEnd: (_) => _refreshHeader(),
+            child: canvasChild!,
+          ),
+          child: MouseRegion(
+            cursor: _panMode
+                ? SystemMouseCursors.grab
+                : _selectedTool == 'bucket_fill'
+                    ? SystemMouseCursors.click
+                    : SystemMouseCursors.basic,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final double squareSide =
+                    (math.min(constraints.maxWidth, constraints.maxHeight) - 24)
+                        .clamp(0.0, double.infinity);
+
+                final bounds = _combinedBounds;
+                final double contentW = bounds.width == 0 ? 1.0 : bounds.width;
+                final double contentH =
+                    bounds.height == 0 ? 1.0 : bounds.height;
+
+                final scaleX = squareSide / contentW;
+                final scaleY = squareSide / contentH;
+                double scale = math.min(scaleX, scaleY) - 0.05;
+                if (scale <= 0) scale = 0.01;
+
+                if (scale > 0) {
+                  _bakeScale =
+                      2 * scale * MediaQuery.devicePixelRatioOf(context);
+                }
+
+                final scaledW = contentW * scale;
+                final scaledH = contentH * scale;
+                final dx = (squareSide - scaledW) / 2 - (bounds.left * scale);
+                final dy = (squareSide - scaledH) / 2 - (bounds.top * scale);
+
+                return Center(
+                  child: Container(
+                    width: squareSide,
+                    height: squareSide,
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      border: Border.all(color: AppColors.primary, width: 0.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Listener(
+                      onPointerDown: (_) {
+                        if (_panMode) return;
+                        _activePointers++;
+                        if (_activePointers > 1) {
+                          _cancelCurrentStroke();
+                        }
+                      },
+                      onPointerUp: (_) {
+                        _activePointers = (_activePointers - 1).clamp(0, 999);
+                        if (_activePointers == 0) {
+                          final sid = _currentActiveShapeId;
+                          final stroke = _currentActiveStroke;
+                          if (sid != null && stroke != null) {
+                            _commitStroke(sid, stroke);
+                            _strokeNotifiers[sid]?.value++;
+                            _updateContentAfterStroke(stroke);
+                          }
+                          _currentActiveStroke = null;
+                          _currentActiveShapeId = null;
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) _refreshHeader();
+                          });
+                        }
+                      },
+                      onPointerCancel: (_) {
+                        _activePointers = (_activePointers - 1).clamp(0, 999);
+                        if (_activePointers == 0) {
+                          final sid = _currentActiveShapeId;
+                          final stroke = _currentActiveStroke;
+                          if (sid != null && stroke != null) {
+                            _commitStroke(sid, stroke);
+                            _strokeNotifiers[sid]?.value++;
+                            _updateContentAfterStroke(stroke);
+                          }
+                          _currentActiveStroke = null;
+                          _currentActiveShapeId = null;
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) _refreshHeader();
+                          });
+                        }
+                      },
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topLeft,
+                          maxWidth: double.infinity,
+                          maxHeight: double.infinity,
+                          child: Transform(
+                            transform: Matrix4.identity()
+                              ..translateByDouble(dx, dy, 0, 1)
+                              ..scaleByDouble(scale, scale, 1, 1),
+                            child: SizedBox(
+                              width: math.max(contentW, bounds.right),
+                              height: math.max(contentH, bounds.bottom),
+                              child: RepaintBoundary(
+                                child: Stack(
+                                  children: [
+                                    for (final shape in _shapes)
+                                      _buildShapeLayer(shape),
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: RepaintBoundary(
+                                          child: CustomPaint(
+                                            painter: OutlineOverlayPainter(
+                                              shapes: _shapes,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: RepaintBoundary(
+                                          child: CustomPaint(
+                                            painter: SelectionHighlightPainter(
+                                              selectedPathGetter: () =>
+                                                  _selectedShape?.parsedPath,
+                                              repaint: _selectionVersion,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShapeLayer(SvgShape shape) {
+    final shapeNotifier = _strokeNotifiers.putIfAbsent(
+      shape.id,
+      () => ValueNotifier(0),
+    );
+
+    return Stack(
+      children: [
+        CustomPaint(
+          painter: FillPainter(
+            path: shape.parsedPath,
+            fillColorGetter: () => _fillColors[shape.id] ?? Colors.transparent,
+            repaint: _fillsVersion,
+          ),
+        ),
+        PathHitRegion(
+          path: shape.parsedPath,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (details) {
+              if (_panMode || shape.isOutline || _activePointers > 0) return;
+
+              if (_selectedTool == 'bucket_fill') {
+                if (_pendingFillPointer != details.pointer) {
+                  _clearPendingFill();
+                  _pendingFillPointer = details.pointer;
+                  _pendingFillOrigin = details.position;
+                }
+                _pendingFillShapes.add(shape);
+                return;
+              }
+
+              if (_selectedShape?.id != shape.id) {
+                _selectedShape = shape;
+                _selectionVersion.value++;
+              }
+              _startStroke(shape.id, details.localPosition);
+              _scheduleRepaint();
+            },
+            onPointerUp: (details) {
+              if (_pendingFillPointer != details.pointer) return;
+              final pending = List<SvgShape>.from(_pendingFillShapes);
+              _clearPendingFill();
+              if (_panMode) return;
+              for (final filled in pending) {
+                _applyBucketFill(filled);
+              }
+            },
+            onPointerCancel: (details) {
+              if (_pendingFillPointer == details.pointer) {
+                _clearPendingFill();
+              }
+            },
+            onPointerMove: (details) {
+              if (_pendingFillPointer == details.pointer) {
+                final origin = _pendingFillOrigin;
+                if (origin != null &&
+                    (details.position - origin).distance > kTouchSlop) {
+                  _clearPendingFill();
+                }
+                return;
+              }
+              if (_panMode || _activePointers > 1) return;
+              if (_selectedShape?.id == shape.id) {
+                _appendStrokePoint(shape.id, details.localPosition);
+                _scheduleRepaint();
+              }
+            },
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: CachedStrokePainter(
+                  cachedPictures: _cachedPictures,
+                  cachedImages: _cachedImages,
+                  shapeId: shape.id,
+                  clipPath: shape.parsedPath,
+                  imageOrigin: _rasterRects[shape.id]?.topLeft ?? Offset.zero,
+                  cachedImageScales: _cachedImageScales,
+                  shapeRect: _rasterRects[shape.id],
+                  baseLayerGetter: () => _baseStrokeLayer,
+                  baseLayerScaleGetter: () => _baseLayerScale,
+                  isBaseVisibleGetter: () => _isBaseVisible(shape),
+                  activeShapeIdGetter: () => _currentActiveShapeId,
+                  activeStrokeGetter: () => _currentActiveStroke,
+                  useSaveLayer: true,
+                  repaint: shapeNotifier,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

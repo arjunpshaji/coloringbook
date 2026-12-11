@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <path id="sun" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M325,52 C345,52 361,68 361,88 C361,108 345,124 325,124 C305,124 289,108 289,88 C289,68 305,52 325,52 Z"/>
+  <path id="plate_1" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M180,104 L196,74 L214,104 Z"/>
+  <path id="plate_2" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M212,118 L234,90 L246,126 Z"/>
+  <path id="plate_3" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M242,146 L272,126 L276,164 Z"/>
+  <path id="plate_4" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M270,186 L304,174 L298,212 Z"/>
+  <path id="dino_body" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M110,92 C142,84 178,100 184,126 C188,144 166,154 150,154 C146,174 156,192 182,190 C226,186 276,204 294,250 C316,258 348,252 364,232 C368,266 338,298 286,294 L276,348 L238,348 L238,302 L182,302 L182,348 L144,348 L144,292 C118,274 114,230 120,178 C98,174 78,158 78,132 C78,108 92,96 110,92 Z"/>
+  <path id="dino_belly" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M148,212 C164,210 182,226 184,256 C186,284 166,298 148,292 C134,274 132,232 148,212 Z"/>
+  <path id="spot_1" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M214,226 C225,226 234,235 234,246 C234,257 225,266 214,266 C203,266 194,257 194,246 C194,235 203,226 214,226 Z"/>
+  <path id="spot_2" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M254,248 C262,248 268,254 268,262 C268,270 262,276 254,276 C246,276 240,270 240,262 C240,254 246,248 254,248 Z"/>
+  <path id="dino_eye" fill="#000000" d="M114,112 C119,112 123,116 123,121 C123,126 119,130 114,130 C109,130 105,126 105,121 C105,116 109,112 114,112 Z"/>
+  <path id="ground" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M36,348 C96,334 304,334 364,348 L364,376 L36,376 Z"/>
+</svg>

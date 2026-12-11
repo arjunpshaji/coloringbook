@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <path id="sun" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M320,55 C340,55 356,71 356,91 C356,111 340,127 320,127 C300,127 284,111 284,91 C284,71 300,55 320,55 Z"/>
+  <path id="cloud_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M58,118 C42,118 32,106 36,92 C40,78 56,74 68,82 C76,66 102,64 114,80 C128,78 142,90 140,104 C138,114 128,118 118,118 Z"/>
+  <path id="mast" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M196,70 L206,70 L206,258 L196,258 Z"/>
+  <path id="flag" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M206,72 L252,88 L206,104 Z"/>
+  <path id="main_sail" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M206,110 C258,132 292,184 300,246 L206,246 Z"/>
+  <path id="front_sail" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M196,120 L196,246 L112,246 C126,192 156,148 196,120 Z"/>
+  <path id="cabin" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M135,258 L265,258 L252,238 L152,238 Z"/>
+  <path id="hull" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M72,258 L328,258 C312,296 286,314 252,314 L148,314 C114,314 88,296 72,258 Z"/>
+  <path id="porthole_1" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M148,274 C156,274 162,280 162,288 C162,296 156,302 148,302 C140,302 134,296 134,288 C134,280 140,274 148,274 Z"/>
+  <path id="porthole_2" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M200,274 C208,274 214,280 214,288 C214,296 208,302 200,302 C192,302 186,296 186,288 C186,280 192,274 200,274 Z"/>
+  <path id="porthole_3" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M252,274 C260,274 266,280 266,288 C266,296 260,302 252,302 C244,302 238,296 238,288 C238,280 244,274 252,274 Z"/>
+  <path id="wave_front" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M20,315 C45,300 72,300 95,315 C118,330 145,330 168,315 C191,300 218,300 241,315 C264,330 291,330 314,315 C337,300 364,300 380,315 L380,375 L20,375 Z"/>
+</svg>

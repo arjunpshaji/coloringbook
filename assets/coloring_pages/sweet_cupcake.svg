@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <path id="cherry_stem" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M200,72 C206,52 222,42 238,44 C242,45 240,52 234,52 C222,52 212,60 207,74 Z"/>
+  <path id="cherry" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M200,66 C217,66 230,79 230,96 C230,113 217,126 200,126 C183,126 170,113 170,96 C170,79 183,66 200,66 Z"/>
+  <path id="frosting_top" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M128,158 C128,118 164,98 200,98 C236,98 272,118 272,158 C252,170 148,170 128,158 Z"/>
+  <path id="frosting_base" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M84,218 C72,184 102,154 142,156 C166,158 234,158 258,156 C298,154 328,184 316,218 C294,234 268,224 246,232 C222,240 178,240 154,232 C132,224 106,234 84,218 Z"/>
+  <path id="sprinkle_1" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M132,174 L148,184 L142,194 L126,184 Z"/>
+  <path id="sprinkle_2" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M196,182 L214,174 L218,185 L200,193 Z"/>
+  <path id="sprinkle_3" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M262,176 L278,186 L272,196 L256,186 Z"/>
+  <path id="wrapper_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M98,224 L144,230 L158,348 L124,348 Z"/>
+  <path id="wrapper_mid_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M144,230 L182,235 L188,348 L158,348 Z"/>
+  <path id="wrapper_center" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M182,235 L218,235 L212,348 L188,348 Z"/>
+  <path id="wrapper_mid_right" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M218,235 L256,230 L242,348 L212,348 Z"/>
+  <path id="wrapper_right" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M256,230 L302,224 L276,348 L242,348 Z"/>
+</svg>

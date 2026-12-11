@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <path id="planet_body" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M310,60 C332,60 350,78 350,100 C350,122 332,140 310,140 C288,140 270,122 270,100 C270,78 288,60 310,60 Z"/>
+  <path id="planet_ring" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M254,108 C252,98 278,86 312,82 C346,78 368,86 370,96 C372,106 346,118 312,122 C278,126 256,118 254,108 Z"/>
+  <path id="star_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M75,65 L83,85 L105,87 L88,101 L93,122 L75,110 L57,122 L62,101 L45,87 L67,85 Z"/>
+  <path id="star_bottom_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M68,260 L74,274 L89,276 L78,286 L81,301 L68,293 L55,301 L58,286 L47,276 L62,274 Z"/>
+  <path id="star_right" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M335,235 L342,251 L359,253 L346,264 L350,281 L335,272 L320,281 L324,264 L311,253 L328,251 Z"/>
+  <path id="fin_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M150,225 C120,235 105,265 112,295 C126,282 142,276 154,276 Z"/>
+  <path id="fin_right" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M250,225 C280,235 295,265 288,295 C274,282 258,276 246,276 Z"/>
+  <path id="flame_outer" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M172,296 L228,296 C234,328 218,358 200,378 C182,358 166,328 172,296 Z"/>
+  <path id="flame_inner" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M185,296 L215,296 C218,316 208,336 200,348 C192,336 182,316 185,296 Z"/>
+  <path id="nozzle" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M168,278 L232,278 L224,296 L176,296 Z"/>
+  <path id="rocket_body" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M160,120 L240,120 C256,175 254,235 236,278 L164,278 C146,235 144,175 160,120 Z"/>
+  <path id="rocket_nose" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M200,45 C222,72 234,96 240,120 L160,120 C166,96 178,72 200,45 Z"/>
+  <path id="window_ring" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M200,148 C221,148 238,165 238,186 C238,207 221,224 200,224 C179,224 162,207 162,186 C162,165 179,148 200,148 Z"/>
+  <path id="window_glass" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M200,160 C214,160 226,172 226,186 C226,200 214,212 200,212 C186,212 174,200 174,186 C174,172 186,160 200,160 Z"/>
+  <path id="center_fin" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M193,235 L207,235 L209,278 L191,278 Z"/>
+</svg>

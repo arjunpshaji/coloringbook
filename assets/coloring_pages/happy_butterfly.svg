@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <path id="wing_upper_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M188,160 C145,80 55,65 45,130 C38,175 95,212 185,195 Z"/>
+  <path id="wing_upper_right" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M212,160 C255,80 345,65 355,130 C362,175 305,212 215,195 Z"/>
+  <path id="wing_lower_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M188,200 C115,205 68,255 92,300 C114,340 172,305 190,235 Z"/>
+  <path id="wing_lower_right" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M212,200 C285,205 332,255 308,300 C286,340 228,305 210,235 Z"/>
+  <path id="spot_ul" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M108,118 C122,118 134,130 134,144 C134,158 122,170 108,170 C94,170 82,158 82,144 C82,130 94,118 108,118 Z"/>
+  <path id="spot_ur" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M292,118 C306,118 318,130 318,144 C318,158 306,170 292,170 C278,170 266,158 266,144 C266,130 278,118 292,118 Z"/>
+  <path id="spot_ll" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M132,248 C143,248 152,257 152,268 C152,279 143,288 132,288 C121,288 112,279 112,268 C112,257 121,248 132,248 Z"/>
+  <path id="spot_lr" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M268,248 C279,248 288,257 288,268 C288,279 279,288 268,288 C257,288 248,279 248,268 C248,257 257,248 268,248 Z"/>
+  <path id="body" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M200,132 C212,132 218,175 216,230 C214,272 208,302 200,302 C192,302 186,272 184,230 C182,175 188,132 200,132 Z"/>
+  <path id="head" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M200,92 C215,92 226,104 226,118 C226,132 215,142 200,142 C185,142 174,132 174,118 C174,104 185,92 200,92 Z"/>
+  <path id="antenna_left" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M188,95 C175,68 158,56 146,60 C138,63 142,74 150,72 C160,69 173,78 184,97 Z"/>
+  <path id="antenna_right" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M212,95 C225,68 242,56 254,60 C262,63 258,74 250,72 C240,69 227,78 216,97 Z"/>
+  <path id="eye_left" fill="#000000" d="M190,110 C193,110 195,112 195,115 C195,118 193,120 190,120 C187,120 185,118 185,115 C185,112 187,110 190,110 Z"/>
+  <path id="eye_right" fill="#000000" d="M210,110 C213,110 215,112 215,115 C215,118 213,120 210,120 C207,120 205,118 205,115 C205,112 207,110 210,110 Z"/>
+  <path id="flower_left_petal" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M62,330 C74,315 92,326 84,342 C100,342 100,362 84,362 C92,378 74,388 62,372 C50,388 32,378 40,362 C24,362 24,342 40,342 C32,326 50,315 62,330 Z"/>
+  <path id="flower_left_center" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M62,340 C69,340 74,345 74,352 C74,359 69,364 62,364 C55,364 50,359 50,352 C50,345 55,340 62,340 Z"/>
+  <path id="flower_right_petal" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M338,330 C350,315 368,326 360,342 C376,342 376,362 360,362 C368,378 350,388 338,372 C326,388 308,378 316,362 C300,362 300,342 316,342 C308,326 326,315 338,330 Z"/>
+  <path id="flower_right_center" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M338,340 C345,340 350,345 350,352 C350,359 345,364 338,364 C331,364 326,359 326,352 C326,345 331,340 338,340 Z"/>
+</svg>
