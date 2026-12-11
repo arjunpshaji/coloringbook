@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+version: 2
+
+language: "en-US"
+early_access: false
+inheritance: false
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  collapse_walkthrough: true
+  sequence_diagrams: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_pause_after_reviewed_commits: 0
+    base_branches:
+      - "^main$"
+      - "^ft-designs$"
+    ignore_usernames:
+      - "dependabot[bot]"
+      - "renovate[bot]"
+
+  path_filters:
+    - "!.gsd/**"
+    - "!.agent/**"
+    - "!.agents/**"
+    - "!.gemini/**"
+    - "!adapters/**"
+    - "!docs/**"
+    - "!assets/font/**"
+    - "!assets/png/**"
+    - "!pubspec.lock"
+    - "!**/*.g.dart"
+    - "!**/*.freezed.dart"
+
+  path_instructions:
+    - path: "lib/features/coloring/presentation/canvas/**"
+      instructions: |
+        Preserve the 60 fps ValueNotifier<int> + CustomPainter repaint architecture
+        (do not trigger full-widget-tree setState on pointer move). Verify all
+        ui.Picture and ui.Image handles are disposed on reset/dispose, and keep
+        eraser strokes using BlendMode.clear inside a bounded saveLayer.
+    - path: "lib/features/coloring/data/**"
+      instructions: |
+        Check platform guards (kIsWeb, Platform.isAndroid, Platform.isIOS),
+        proper error handling, and concurrency guards on file export/share calls.
+    - path: "test/**"
+      instructions: |
+        Ensure SVG parsing, brush/tool state transitions, and canvas interactions
+        have deterministic unit or widget tests without flaky timers.
+
+chat:
+  auto_reply: true
