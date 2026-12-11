@@ -61,6 +61,17 @@ Key recommendations:
 
 ---
 
+## PR, CodeRabbit & Merge Approval Policy
+
+For any requested code change in this repository, follow this gated loop unless the user explicitly asks to skip PR/review:
+
+1. **Branch & Verify:** Work on a feature branch (e.g. `ft-designs`), commit clean changes as `arjunpshaji <arjunpspadiyoor10@gmail.com>`, and verify with `flutter analyze` and `flutter test`.
+2. **Push & Open PR:** Push the feature branch (`git push -u origin <branch>`) and open a pull request targeting `main` via `gh pr create --base main --head <branch> --fill`.
+3. **Check CodeRabbit Review:** Wait for CodeRabbit to complete its PR review, then inspect comments with `gh pr view --comments` and `gh api repos/arjunpshaji/coloringbook/pulls/<PR_NUMBER>/comments`. Address any valid bugs/findings, re-run `flutter analyze && flutter test`, and push fixes to the PR branch.
+4. **User Approval Gate (MANDATORY):** Never merge a PR autonomously. Present the PR URL, CodeRabbit review summary, and test results to the user and wait for explicit approval before running `gh pr merge`.
+
+---
+
 *GSD Methodology adapted for Google Antigravity*
 *Canonical rules: [PROJECT_RULES.md](../PROJECT_RULES.md)*
 *Source: https://github.com/glittercowboy/get-shit-done*
