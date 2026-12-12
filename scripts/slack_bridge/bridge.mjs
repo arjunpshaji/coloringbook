@@ -19,7 +19,9 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
-import { postSlackMessage } from './notify.mjs';
+import { loadLocalEnvFile, postSlackMessage } from './notify.mjs';
+
+loadLocalEnvFile();
 
 const execFileAsync = promisify(execFile);
 
@@ -41,6 +43,12 @@ if (!SLACK_APP_TOKEN || !SLACK_BOT_TOKEN) {
     'Both SLACK_APP_TOKEN (xapp-...) and SLACK_BOT_TOKEN (xoxb-...) are required.',
   );
   process.exit(1);
+}
+
+if (!process.env.ANTIGRAVITY_LS_ADDRESS) {
+  console.warn(
+    'Warning: ANTIGRAVITY_LS_ADDRESS is not set. Run bridge.mjs as an Antigravity sidecar so agentapi can reach Antigravity.',
+  );
 }
 
 function loadThreads() {
@@ -77,7 +85,7 @@ function buildTaskPrompt({ userText, channelId, threadTs }) {
     '3. Run verification (`flutter analyze`, `flutter test`, and any relevant Antigravity Flutter/Dart skills).',
     '4. Push the branch and open a PR targeting `main` via `gh pr create`.',
     '5. Wait for CodeRabbit PR review, address valid findings, push fixes, and re-verify tests.',
-    `6. Post a concise PR + CodeRabbit + test summary back to Slack using: SLACK_BOT_TOKEN=... node ${REPO_PATH}/scripts/slack_bridge/notify.mjs --channel ${channelId} --thread ${threadTs} --text "<summary + Reply approve to merge>" (or Zapier Slack) and STOP to wait for user merge approval.`,
+    `6. Post a concise PR + CodeRabbit + test summary back to Slack using: node ${REPO_PATH}/scripts/slack_bridge/notify.mjs --channel ${channelId} --thread ${threadTs} --text "<summary + Reply approve to merge>" (or Zapier Slack) and STOP to wait for user merge approval.`,
     '7. Only merge the PR (`gh pr merge`) after the user explicitly replies with approval in this thread, then post merge confirmation to the Slack thread.',
   ].join('\n');
 }

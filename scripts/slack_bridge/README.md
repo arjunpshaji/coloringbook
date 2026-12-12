@@ -13,19 +13,24 @@ Real-time two-way Slack Socket Mode bridge for Antigravity (`agentapi`) + GitHub
    /invite @ColoringBot
    ```
 
-## 2. Run the Bridge
+## 2. Save Tokens Locally (No Terminal Needed Afterward)
+Create `~/.coloringbook-slack-bridge/.env` with `0600` permissions (never commit this file):
 ```bash
-export SLACK_APP_TOKEN="xapp-..."
-export SLACK_BOT_TOKEN="xoxb-..."
-export SLACK_CHANNEL_ID="C0CRWG0H1HA"
-# Optional: restrict triggers to your Slack Member ID (e.g. U01234567)
-# export ALLOWED_USER_ID="U..."
-
-node /Users/arjun/coloring_book_app/scripts/slack_bridge/bridge.mjs
+mkdir -p ~/.coloringbook-slack-bridge
+cat << 'EOF' > ~/.coloringbook-slack-bridge/.env
+SLACK_APP_TOKEN=xapp-...
+SLACK_BOT_TOKEN=xoxb-...
+SLACK_CHANNEL_ID=C0CRWG0H1HA
+EOF
+chmod 600 ~/.coloringbook-slack-bridge/.env
 ```
 
-## 3. End-to-End Loop
+## 3. Enable the Antigravity Sidecar
+Enable **Slack Coloring Remote** (`slack-coloring-remote`) in Antigravity's **Automations** dashboard.
+Running it as an Antigravity sidecar keeps it alive in the background with **no Terminal window open**, and automatically provides `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN` so `agentapi` works seamlessly.
+
+## 4. End-to-End Loop
 1. Post a feature/fix request in `#all-coloring-book-app`.
 2. `bridge.mjs` launches an Antigravity conversation in `/Users/arjun/coloring_book_app`.
-3. The agent edits code on a feature branch, runs `flutter analyze` + `flutter test`, opens a PR (`gh pr create`), checks CodeRabbit, and posts the summary + PR link to your Slack thread.
+3. The agent edits code on a feature branch, runs `flutter analyze` + `flutter test`, opens a PR (`gh pr create`), checks CodeRabbit, and posts the summary + PR link to your Slack thread via [`notify.mjs`](notify.mjs).
 4. Reply `approve` (or `merge`) in that Slack thread → routed back to the conversation via `agentapi send-message` → agent runs `gh pr merge` and confirms in Slack.

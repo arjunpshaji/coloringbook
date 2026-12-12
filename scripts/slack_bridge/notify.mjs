@@ -5,9 +5,34 @@
  *   SLACK_BOT_TOKEN=xoxb-... node scripts/slack_bridge/notify.mjs --channel C0CRWG0H1HA [--thread 1234.5678] --text "Message"
  */
 
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+
+export function loadLocalEnvFile() {
+  const envPath = path.join(os.homedir(), '.coloringbook-slack-bridge', '.env');
+  if (!fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (key && !(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+}
 
 function parseArgs(argv) {
   const args = {};
@@ -49,6 +74,7 @@ const isMain =
   process.argv[1] &&
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
+  loadLocalEnvFile();
   const token = process.env.SLACK_BOT_TOKEN;
   const { channel = process.env.SLACK_CHANNEL_ID || 'C0CRWG0H1HA', thread, text } = parseArgs(process.argv);
 
