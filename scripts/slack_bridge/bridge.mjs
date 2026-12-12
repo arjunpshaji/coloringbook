@@ -63,7 +63,11 @@ function loadThreads() {
 function saveThreads(threads) {
   fs.mkdirSync(STATE_DIR, { recursive: true });
   const entries = Object.entries(threads).slice(-MAX_TRACKED_THREADS);
-  fs.writeFileSync(THREADS_FILE, JSON.stringify(Object.fromEntries(entries), null, 2));
+  const trimmed = Object.fromEntries(entries);
+  for (const key of Object.keys(threads)) {
+    if (!(key in trimmed)) delete threads[key];
+  }
+  fs.writeFileSync(THREADS_FILE, JSON.stringify(trimmed, null, 2));
 }
 
 function extractConversationId(output) {
@@ -90,6 +94,19 @@ function buildTaskPrompt({ userText, channelId, threadTs }) {
   ].join('\n');
 }
 
+const threadQueues = new Map();
+
+function enqueueForThread(threadTs, fn) {
+  const prev = threadQueues.get(threadTs) || Promise.resolve();
+  const next = prev.then(fn, fn).finally(() => {
+    if (threadQueues.get(threadTs) === next) {
+      threadQueues.delete(threadTs);
+    }
+  });
+  threadQueues.set(threadTs, next);
+  return next;
+}
+
 async function handleSlackEvent(event, threads) {
   if (!event || event.bot_id || event.subtype) return;
   if (event.type !== 'message' && event.type !== 'app_mention') return;
@@ -99,55 +116,70 @@ async function handleSlackEvent(event, threads) {
   const text = (event.text || '').trim();
   if (!text) return;
 
+  const channelId = event.channel || SLACK_CHANNEL_ID;
   const threadTs = event.thread_ts || event.ts;
-  const existingConvId = threads[threadTs];
+  const isThreadReply = Boolean(event.thread_ts && event.thread_ts !== event.ts);
 
-  if (existingConvId) {
-    console.log(`Routing thread reply (${threadTs}) -> conversation ${existingConvId}`);
-    try {
-      await execFileAsync(AGENTAPI_BIN, [
-        'send-message',
-        '--as-user',
-        existingConvId,
-        text,
-      ]);
-    } catch (err) {
-      // Fallback if invoked outside sidecar context where --as-user is restricted.
-      console.warn(`--as-user failed (${err.message}); retrying standard send-message`);
-      await execFileAsync(AGENTAPI_BIN, ['send-message', existingConvId, text]);
+  await enqueueForThread(threadTs, async () => {
+    const existingConvId = threads[threadTs];
+
+    if (existingConvId) {
+      console.log(`Routing thread reply (${threadTs}) -> conversation ${existingConvId}`);
+      try {
+        await execFileAsync(AGENTAPI_BIN, [
+          'send-message',
+          '--as-user',
+          existingConvId,
+          text,
+        ]);
+      } catch (err) {
+        // Fallback if invoked outside sidecar context where --as-user is restricted.
+        console.warn(`--as-user failed (${err.message}); retrying standard send-message`);
+        await execFileAsync(AGENTAPI_BIN, ['send-message', existingConvId, text]);
+      }
+      return;
     }
-    return;
-  }
 
-  const shortTitle = `Slack: ${text.replace(/\s+/g, ' ').slice(0, 48)}`;
-  const prompt = buildTaskPrompt({
-    userText: text,
-    channelId: event.channel || SLACK_CHANNEL_ID,
-    threadTs,
+    if (isThreadReply) {
+      await postSlackMessage({
+        token: SLACK_BOT_TOKEN,
+        channel: channelId,
+        threadTs,
+        text: 'No active Antigravity conversation is mapped to this thread (it may have expired or predated this bridge). Please post a new top-level message in #all-coloring-book-app to start a task.',
+      });
+      return;
+    }
+
+    const shortTitle = `Slack: ${text.replace(/\s+/g, ' ').slice(0, 48)}`;
+    const prompt = buildTaskPrompt({
+      userText: text,
+      channelId,
+      threadTs,
+    });
+
+    await postSlackMessage({
+      token: SLACK_BOT_TOKEN,
+      channel: channelId,
+      threadTs,
+      text: `Starting Antigravity task for: "${text.slice(0, 120)}"\nI'll post the PR link and CodeRabbit summary here for your merge approval.`,
+    });
+
+    const { stdout, stderr } = await execFileAsync(AGENTAPI_BIN, [
+      'new-conversation',
+      `--model=${AGENT_MODEL}`,
+      `--title=${shortTitle}`,
+      prompt,
+    ]);
+
+    const convId = extractConversationId(`${stdout}\n${stderr}`);
+    if (convId) {
+      threads[threadTs] = convId;
+      saveThreads(threads);
+      console.log(`Mapped thread ${threadTs} -> conversation ${convId}`);
+    } else {
+      console.warn(`Started conversation but could not parse UUID from output: ${stdout}`);
+    }
   });
-
-  await postSlackMessage({
-    token: SLACK_BOT_TOKEN,
-    channel: event.channel || SLACK_CHANNEL_ID,
-    threadTs,
-    text: `Starting Antigravity task for: "${text.slice(0, 120)}"\nI'll post the PR link and CodeRabbit summary here for your merge approval.`,
-  });
-
-  const { stdout, stderr } = await execFileAsync(AGENTAPI_BIN, [
-    'new-conversation',
-    `--model=${AGENT_MODEL}`,
-    `--title=${shortTitle}`,
-    prompt,
-  ]);
-
-  const convId = extractConversationId(`${stdout}\n${stderr}`);
-  if (convId) {
-    threads[threadTs] = convId;
-    saveThreads(threads);
-    console.log(`Mapped thread ${threadTs} -> conversation ${convId}`);
-  } else {
-    console.warn(`Started conversation but could not parse UUID from output: ${stdout}`);
-  }
 }
 
 async function openSocketUrl() {
@@ -168,6 +200,18 @@ async function openSocketUrl() {
 async function connectLoop() {
   const threads = loadThreads();
   const seenEvents = new Set();
+  const seenMessages = new Set();
+
+  function trackBounded(set, key) {
+    if (!key) return false;
+    if (set.has(key)) return true;
+    set.add(key);
+    if (set.size > 500) {
+      const first = set.values().next().value;
+      set.delete(first);
+    }
+    return false;
+  }
 
   while (true) {
     try {
@@ -195,16 +239,13 @@ async function connectLoop() {
           }
 
           if (payload.type === 'events_api' && payload.payload?.event) {
+            const ev = payload.payload.event;
             const eventId = payload.payload.event_id;
-            if (eventId) {
-              if (seenEvents.has(eventId)) return;
-              seenEvents.add(eventId);
-              if (seenEvents.size > 500) {
-                const first = seenEvents.values().next().value;
-                seenEvents.delete(first);
-              }
+            const msgKey = ev.channel && ev.ts ? `${ev.channel}:${ev.ts}` : null;
+            if (trackBounded(seenEvents, eventId) || trackBounded(seenMessages, msgKey)) {
+              return;
             }
-            handleSlackEvent(payload.payload.event, threads).catch((err) => {
+            handleSlackEvent(ev, threads).catch((err) => {
               console.error('Failed handling Slack event:', err);
             });
           }
