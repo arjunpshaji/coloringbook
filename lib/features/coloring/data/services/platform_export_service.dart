@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:coloring_book_app/core/config/app_config.dart';
 import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart';
@@ -13,11 +14,13 @@ class PlatformExportService implements GalleryExportService {
     required Uint8List pngBytes,
     required String fileName,
   }) async {
+    final safeName = AppConfig.sanitizeIdentifier(fileName, fallback: 'artwork');
+
     if (!kIsWeb && (Platform.isIOS || Platform.isAndroid)) {
       final result = await ImageGallerySaverPlus.saveImage(
         pngBytes,
         quality: 100,
-        name: fileName,
+        name: safeName,
       );
       if (result is Map) {
         return result['isSuccess'] == true;
@@ -26,7 +29,7 @@ class PlatformExportService implements GalleryExportService {
     }
 
     await FileSaver.instance.saveFile(
-      name: fileName,
+      name: safeName,
       bytes: pngBytes,
       fileExtension: 'png',
       mimeType: MimeType.png,

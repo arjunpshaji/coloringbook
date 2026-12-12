@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:coloring_book_app/core/config/app_config.dart';
 import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
@@ -61,17 +63,20 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   bool _isSavingArtwork = false;
   bool _hasBeenReset = false;
   bool _hasVisibleContent = false;
-  Uint8List? _blankCanvasBytes;
   int _contentCheckSeq = 0;
 
   SavedArtwork? _activeSavedArtwork;
 
   final Map<String, List<Stroke>> _strokesByShape = {};
   final Map<String, ValueNotifier<int>> _strokeNotifiers = {};
+  final Map<String, ValueNotifier<int>> _fillNotifiers = {};
   final ValueNotifier<int> _selectionVersion = ValueNotifier(0);
   final ValueNotifier<int> _headerVersion = ValueNotifier(0);
-  final ValueNotifier<int> _fillsVersion = ValueNotifier(0);
   final ValueNotifier<int> _totalActivePointers = ValueNotifier(0);
+
+  Uint8List? _blankCanvasRgba;
+  int _blankCanvasWidth = 0;
+  int _blankCanvasHeight = 0;
 
   void _refreshHeader() => _headerVersion.value++;
 
@@ -106,7 +111,8 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   static const int _kFlattenEveryCommits = 5;
   static const int _kRasterizeEveryCommits = 5;
   static const int _kAutoSplitThreshold = 150;
-  static const double _kMaxZoom = 4.0;
+  static final double _kMaxZoom = AppConfig.canvasMaxZoom;
+  static final int _kUndoLimit = AppConfig.undoHistoryLimit;
 
   ui.Image? _baseStrokeLayer;
   double _baseLayerScale = 1.0;
@@ -127,8 +133,8 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   static final CacheManager _svgCache = CacheManager(
     Config(
       'coloringSvgCache',
-      stalePeriod: const Duration(days: 30),
-      maxNrOfCacheObjects: 60,
+      stalePeriod: Duration(days: AppConfig.svgCacheStaleDays),
+      maxNrOfCacheObjects: AppConfig.svgCacheMaxObjects,
     ),
   );
 
@@ -167,20 +173,41 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       return rootBundle.loadString(source);
     }
 
+    final validUri = AppConfig.validateRemoteSvgUri(source);
+    if (validUri == null) {
+      debugPrint('Blocked disallowed remote SVG URL: $source');
+      return null;
+    }
+
+    final timeout = Duration(seconds: AppConfig.networkTimeoutSeconds);
+    final maxBytes = AppConfig.maxSvgBytes;
+
     if (!kIsWeb) {
       try {
-        final file = await _svgCache.getSingleFile(source);
+        final file = await _svgCache
+            .getSingleFile(validUri.toString())
+            .timeout(timeout);
+        final fileSize = await file.length();
+        if (fileSize > maxBytes) {
+          debugPrint('Cached SVG exceeds max size ($fileSize bytes)');
+          return null;
+        }
         return await file.readAsString();
       } catch (e) {
         debugPrint('SVG cache unavailable, fetching directly: $e');
       }
     }
 
-    final response = await http.get(Uri.parse(source));
+    final response = await http.get(validUri).timeout(timeout);
     if (response.statusCode != 200) {
       return null;
     }
-    return response.body;
+    final bytes = response.bodyBytes;
+    if (bytes.length > maxBytes) {
+      debugPrint('Remote SVG exceeds max size (${bytes.length} bytes)');
+      return null;
+    }
+    return utf8.decode(bytes);
   }
 
   Future<void> _loadSvgShapes() async {
@@ -188,7 +215,14 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       final svgSource = await _fetchSvgSource();
       if (svgSource == null || !mounted) return;
 
-      final rawShapes = await compute(parseSvgIsolate, svgSource);
+      final rawShapes = await compute(
+        parseSvgIsolateWithLimits,
+        SvgParseRequest(
+          svgString: svgSource,
+          maxBytes: AppConfig.maxSvgBytes,
+          maxShapes: AppConfig.maxSvgShapes,
+        ),
+      );
 
       final shapes = <SvgShape>[];
       Rect? combinedBounds;
@@ -200,7 +234,13 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           if (!mounted) return;
           slice.reset();
         }
-        final parsedPath = parseSvgPathData(raw.pathData);
+        final Path parsedPath;
+        try {
+          parsedPath = parseSvgPathData(raw.pathData);
+        } catch (e) {
+          debugPrint('Skipping invalid SVG path ${raw.id}: $e');
+          continue;
+        }
         final bounds = parsedPath.getBounds();
         combinedBounds = combinedBounds == null
             ? bounds
@@ -230,9 +270,12 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           s.bounds.bottom.ceilToDouble(),
         );
         _strokesByShape.putIfAbsent(s.id, () => []);
+        _fillNotifiers.putIfAbsent(s.id, () => ValueNotifier(0));
         _fillColors.putIfAbsent(s.id, () => s.baseColor);
         _baseColors[s.id] = s.baseColor;
       }
+
+      _blankCanvasRgba = null;
 
       if (!mounted) return;
       setState(() {
@@ -308,7 +351,9 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _fillsVersion.value++;
+        for (final n in _fillNotifiers.values) {
+          n.value++;
+        }
         for (final shapeId in restoredIds) {
           _strokeNotifiers.putIfAbsent(shapeId, () => ValueNotifier(0)).value++;
         }
@@ -587,7 +632,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       last.strokes.add(continuation);
     } else {
       _undoStack.add(StrokeAction(shapeId: shapeId, stroke: continuation));
-      if (_undoStack.length > 50) _undoStack.removeAt(0);
+      if (_undoStack.length > _kUndoLimit) _undoStack.removeAt(0);
     }
   }
 
@@ -622,7 +667,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
     list.add(newStroke);
     _undoStack.add(StrokeAction(shapeId: shapeId, stroke: newStroke));
-    if (_undoStack.length > 50) _undoStack.removeAt(0);
+    if (_undoStack.length > _kUndoLimit) _undoStack.removeAt(0);
     _redoStack.clear();
 
     _currentActiveStroke = newStroke;
@@ -672,7 +717,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         _baseStrokeLayer != null && _baseHiddenShapes.add(shape.id);
 
     _fillColors[shape.id] = newColor;
-    _fillsVersion.value++;
+    _fillNotifiers[shape.id]?.value++;
     _strokeNotifiers[shape.id]?.value++;
 
     _undoStack.add(
@@ -684,7 +729,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         hidBaseLayer: hidBaseLayer,
       ),
     );
-    if (_undoStack.length > 50) _undoStack.removeAt(0);
+    if (_undoStack.length > _kUndoLimit) _undoStack.removeAt(0);
     _redoStack.clear();
 
     _hasVisibleContent = true;
@@ -773,66 +818,116 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     }
   }
 
+  Future<({Uint8List rgba, int width, int height})?> _renderCanvasRgba({
+    required double size,
+    required bool includeStrokes,
+  }) async {
+    final bounds = _combinedBounds;
+    final contentW = bounds.width == 0 ? 1.0 : bounds.width;
+    final contentH = bounds.height == 0 ? 1.0 : bounds.height;
+
+    final scaleX = size / contentW;
+    final scaleY = size / contentH;
+    double scale = math.min(scaleX, scaleY) - 0.05;
+    if (scale <= 0) scale = 0.01;
+
+    final scaledW = contentW * scale;
+    final scaledH = contentH * scale;
+    final dx = (size - scaledW) / 2 - (bounds.left * scale);
+    final dy = (size - scaledH) / 2 - (bounds.top * scale);
+
+    final pixelSize = size.round();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size, size),
+      Paint()..color = Colors.white,
+    );
+    canvas
+      ..save()
+      ..translate(dx, dy)
+      ..scale(scale);
+
+    for (final shape in _shapes) {
+      FillPainter(
+        path: shape.parsedPath,
+        fillColor: _fillColors[shape.id] ?? Colors.transparent,
+      ).paint(canvas, Size.zero);
+      if (includeStrokes && !shape.isOutline) {
+        CachedStrokePainter(
+          cachedPictures: _cachedPictures,
+          cachedImages: _cachedImages,
+          shapeId: shape.id,
+          clipPath: shape.parsedPath,
+          imageOrigin: _rasterRects[shape.id]?.topLeft ?? Offset.zero,
+          cachedImageScales: _cachedImageScales,
+          shapeRect: _rasterRects[shape.id],
+          baseLayerGetter: () => _baseStrokeLayer,
+          baseLayerScaleGetter: () => _baseLayerScale,
+          isBaseVisibleGetter: () => _isBaseVisible(shape),
+          activeShapeIdGetter: () => null,
+          activeStrokeGetter: () => null,
+          useSaveLayer: true,
+        ).paint(canvas, Size.zero);
+      }
+    }
+    OutlineOverlayPainter(shapes: _shapes).paint(canvas, Size.zero);
+    canvas.restore();
+
+    final picture = recorder.endRecording();
+    ui.Image? image;
+    try {
+      image = await picture.toImage(pixelSize, pixelSize);
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (data == null) return null;
+      return (
+        rgba: data.buffer.asUint8List(),
+        width: image.width,
+        height: image.height,
+      );
+    } finally {
+      picture.dispose();
+      image?.dispose();
+    }
+  }
+
   Future<bool> _canvasMatchesBlank() async {
     const double checkSize = 200.0;
-    final controller = ScreenshotController();
-
-    _blankCanvasBytes ??= await controller.captureFromWidget(
-      Material(
-        color: Colors.transparent,
-        child: _buildExportWidget(
-          size: checkSize,
-          includeStrokes: false,
-          includeWatermark: false,
-        ),
-      ),
-      pixelRatio: 1.0,
-      targetSize: const Size(checkSize, checkSize),
-    );
-
-    final current = await controller.captureFromWidget(
-      Material(
-        color: Colors.transparent,
-        child: _buildExportWidget(
-          size: checkSize,
-          includeWatermark: false,
-        ),
-      ),
-      pixelRatio: 1.0,
-      targetSize: const Size(checkSize, checkSize),
-    );
-
-    if (listEquals(current, _blankCanvasBytes)) return true;
-
-    final blankImg = await decodeImageFromList(_blankCanvasBytes!);
-    final currentImg = await decodeImageFromList(current);
-    try {
-      if (blankImg.width != currentImg.width ||
-          blankImg.height != currentImg.height) {
-        return false;
-      }
-      final blankData =
-          await blankImg.toByteData(format: ui.ImageByteFormat.rawRgba);
-      final currentData =
-          await currentImg.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (blankData == null || currentData == null) return false;
-
-      final a = blankData.buffer.asUint8List();
-      final b = currentData.buffer.asUint8List();
-      int differingPixels = 0;
-      final allowed = (blankImg.width * blankImg.height) ~/ 2000;
-      for (int i = 0; i < a.length; i += 4) {
-        if ((a[i] - b[i]).abs() > 3 ||
-            (a[i + 1] - b[i + 1]).abs() > 3 ||
-            (a[i + 2] - b[i + 2]).abs() > 3) {
-          if (++differingPixels > allowed) return false;
-        }
-      }
-      return true;
-    } finally {
-      blankImg.dispose();
-      currentImg.dispose();
+    if (_blankCanvasRgba == null) {
+      final blank = await _renderCanvasRgba(
+        size: checkSize,
+        includeStrokes: false,
+      );
+      if (blank == null) return false;
+      _blankCanvasRgba = blank.rgba;
+      _blankCanvasWidth = blank.width;
+      _blankCanvasHeight = blank.height;
     }
+
+    final current = await _renderCanvasRgba(
+      size: checkSize,
+      includeStrokes: true,
+    );
+    if (current == null ||
+        current.width != _blankCanvasWidth ||
+        current.height != _blankCanvasHeight) {
+      return false;
+    }
+
+    final a = _blankCanvasRgba!;
+    final b = current.rgba;
+    if (a.length != b.length) return false;
+
+    int differingPixels = 0;
+    final allowed = (_blankCanvasWidth * _blankCanvasHeight) ~/ 2000;
+    for (int i = 0; i < a.length; i += 4) {
+      if ((a[i] - b[i]).abs() > 3 ||
+          (a[i + 1] - b[i + 1]).abs() > 3 ||
+          (a[i + 2] - b[i + 2]).abs() > 3) {
+        if (++differingPixels > allowed) return false;
+      }
+    }
+    return true;
   }
 
   // ---- Undo / Redo / Reset / Zoom ----
@@ -857,6 +952,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       _redoStack.add(lastAction);
     } else if (lastAction is FillAction) {
       _fillColors[lastAction.shapeId] = lastAction.oldColor;
+      _fillNotifiers[lastAction.shapeId]?.value++;
       if (lastAction.clearedStrokes.isNotEmpty) {
         _strokesByShape[lastAction.shapeId] =
             List<Stroke>.from(lastAction.clearedStrokes);
@@ -871,7 +967,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       _redoStack.add(lastAction);
     }
     _selectionVersion.value++;
-    _fillsVersion.value++;
     _refreshHeader();
     _scheduleContentRefresh();
   }
@@ -886,6 +981,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       _strokeNotifiers[action.shapeId]?.value++;
     } else if (action is FillAction) {
       _fillColors[action.shapeId] = action.newColor;
+      _fillNotifiers[action.shapeId]?.value++;
       if (action.clearedStrokes.isNotEmpty) {
         _strokesByShape[action.shapeId]?.clear();
         _rebuildCache(action.shapeId);
@@ -897,9 +993,8 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       }
     }
     _undoStack.add(action);
-    if (_undoStack.length > 50) _undoStack.removeAt(0);
+    if (_undoStack.length > _kUndoLimit) _undoStack.removeAt(0);
     _selectionVersion.value++;
-    _fillsVersion.value++;
     _refreshHeader();
     _scheduleContentRefresh();
   }
@@ -934,8 +1029,10 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     for (final n in _strokeNotifiers.values) {
       n.value++;
     }
+    for (final n in _fillNotifiers.values) {
+      n.value++;
+    }
     _selectionVersion.value++;
-    _fillsVersion.value++;
 
     if (_activeSavedArtwork != null) {
       _hasBeenReset = true;
@@ -1012,7 +1109,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         if (strokeLayer != null) 'strokeLayerScale': strokeLayer.scale,
       };
 
-      const double exportSize = 1024.0;
+      final double exportSize = AppConfig.exportSize;
       final screenshotController = ScreenshotController();
       final Uint8List previewBytes =
           await screenshotController.captureFromWidget(
@@ -1020,8 +1117,8 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           color: Colors.transparent,
           child: _buildExportWidget(size: exportSize),
         ),
-        pixelRatio: 2.0,
-        targetSize: const Size(exportSize, exportSize),
+        pixelRatio: AppConfig.exportPixelRatio,
+        targetSize: Size(exportSize, exportSize),
       );
 
       final saved = await widget.storageRepository.saveArtwork(
@@ -1163,7 +1260,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                 child: Opacity(
                   opacity: 0.6,
                   child: Text(
-                    'Coloured with Color Studio',
+                    AppConfig.watermarkText,
                     style: TextStyle(
                       fontSize: size * (9 / 400),
                       fontWeight: FontWeight.w400,
@@ -1471,9 +1568,11 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     for (final n in _strokeNotifiers.values) {
       n.dispose();
     }
+    for (final n in _fillNotifiers.values) {
+      n.dispose();
+    }
     _selectionVersion.dispose();
     _headerVersion.dispose();
-    _fillsVersion.dispose();
     _totalActivePointers.dispose();
     _transformationController.dispose();
     SystemChrome.setEnabledSystemUIMode(
@@ -1859,40 +1958,8 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                           _cancelCurrentStroke();
                         }
                       },
-                      onPointerUp: (_) {
-                        _activePointers = (_activePointers - 1).clamp(0, 999);
-                        if (_activePointers == 0) {
-                          final sid = _currentActiveShapeId;
-                          final stroke = _currentActiveStroke;
-                          if (sid != null && stroke != null) {
-                            _commitStroke(sid, stroke);
-                            _strokeNotifiers[sid]?.value++;
-                            _updateContentAfterStroke(stroke);
-                          }
-                          _currentActiveStroke = null;
-                          _currentActiveShapeId = null;
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) _refreshHeader();
-                          });
-                        }
-                      },
-                      onPointerCancel: (_) {
-                        _activePointers = (_activePointers - 1).clamp(0, 999);
-                        if (_activePointers == 0) {
-                          final sid = _currentActiveShapeId;
-                          final stroke = _currentActiveStroke;
-                          if (sid != null && stroke != null) {
-                            _commitStroke(sid, stroke);
-                            _strokeNotifiers[sid]?.value++;
-                            _updateContentAfterStroke(stroke);
-                          }
-                          _currentActiveStroke = null;
-                          _currentActiveShapeId = null;
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) _refreshHeader();
-                          });
-                        }
-                      },
+                      onPointerUp: (_) => _handleCanvasPointerEnd(),
+                      onPointerCancel: (_) => _handleCanvasPointerEnd(),
                       child: ClipRect(
                         child: OverflowBox(
                           alignment: Alignment.topLeft,
@@ -1952,8 +2019,30 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     );
   }
 
+  void _handleCanvasPointerEnd() {
+    _activePointers = (_activePointers - 1).clamp(0, 999);
+    if (_activePointers == 0) {
+      final sid = _currentActiveShapeId;
+      final stroke = _currentActiveStroke;
+      if (sid != null && stroke != null) {
+        _commitStroke(sid, stroke);
+        _strokeNotifiers[sid]?.value++;
+        _updateContentAfterStroke(stroke);
+      }
+      _currentActiveStroke = null;
+      _currentActiveShapeId = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refreshHeader();
+      });
+    }
+  }
+
   Widget _buildShapeLayer(SvgShape shape) {
     final shapeNotifier = _strokeNotifiers.putIfAbsent(
+      shape.id,
+      () => ValueNotifier(0),
+    );
+    final fillNotifier = _fillNotifiers.putIfAbsent(
       shape.id,
       () => ValueNotifier(0),
     );
@@ -1964,7 +2053,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           painter: FillPainter(
             path: shape.parsedPath,
             fillColorGetter: () => _fillColors[shape.id] ?? Colors.transparent,
-            repaint: _fillsVersion,
+            repaint: fillNotifier,
           ),
         ),
         PathHitRegion(

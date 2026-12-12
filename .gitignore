@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+*.bak

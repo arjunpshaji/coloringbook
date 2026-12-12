@@ -3,14 +3,18 @@
  * Real-time Slack Socket Mode bridge for Antigravity (`agentapi`).
  * Zero external npm dependencies (requires Node.js >= 22 for built-in WebSocket & fetch).
  *
- * Environment variables:
- *   SLACK_APP_TOKEN    Required (xapp-... with connections:write scope)
- *   SLACK_BOT_TOKEN    Required (xoxb-... bot token)
- *   SLACK_CHANNEL_ID   Optional (default: C0CRWG0H1HA for #all-coloring-book-app)
- *   ALLOWED_USER_ID    Optional Slack user ID allowlist (recommended)
- *   REPO_PATH          Optional (default: /Users/arjun/coloring_book_app)
- *   AGENTAPI_BIN       Optional (default: /Users/arjun/.gemini/antigravity/bin/agentapi)
- *   AGENT_MODEL        Optional (default: flash)
+ * Environment variables (loaded from ~/.coloringbook-slack-bridge/.env and repo .env):
+ *   SLACK_APP_TOKEN       Required (xapp-... with connections:write scope)
+ *   SLACK_BOT_TOKEN       Required (xoxb-... bot token)
+ *   SLACK_CHANNEL_ID      Optional (default: C0CRWG0H1HA for #all-coloring-book-app)
+ *   ALLOWED_USER_IDS      Optional comma-separated Slack user ID allowlist (recommended)
+ *   ALLOWED_USER_ID       Optional single Slack user ID (legacy alias)
+ *   REPO_PATH             Optional (default: /Users/arjun/coloring_book_app)
+ *   AGENTAPI_BIN          Optional (default: /Users/arjun/.gemini/antigravity/bin/agentapi)
+ *   AGENT_MODEL           Optional (default: flash)
+ *   MAX_TRACKED_THREADS   Optional (default: 200)
+ *   MAX_USER_TEXT_CHARS   Optional (default: 4000)
+ *   SLACK_API_TIMEOUT_MS  Optional (default: 15000)
  */
 
 import { execFile } from 'node:child_process';
@@ -19,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
-import { loadLocalEnvFile, postSlackMessage } from './notify.mjs';
+import { getSlackTimeoutMs, loadLocalEnvFile, postSlackMessage } from './notify.mjs';
 
 loadLocalEnvFile();
 
@@ -28,21 +32,43 @@ const execFileAsync = promisify(execFile);
 const SLACK_APP_TOKEN = process.env.SLACK_APP_TOKEN;
 const SLACK_BOT_TOKEN = process.env.SLACK_BOT_TOKEN;
 const SLACK_CHANNEL_ID = process.env.SLACK_CHANNEL_ID || 'C0CRWG0H1HA';
-const ALLOWED_USER_ID = process.env.ALLOWED_USER_ID || '';
+const ALLOWED_USER_IDS = new Set(
+  [process.env.ALLOWED_USER_IDS || '', process.env.ALLOWED_USER_ID || '']
+    .join(',')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean),
+);
 const REPO_PATH = process.env.REPO_PATH || '/Users/arjun/coloring_book_app';
 const AGENTAPI_BIN =
   process.env.AGENTAPI_BIN || '/Users/arjun/.gemini/antigravity/bin/agentapi';
 const AGENT_MODEL = process.env.AGENT_MODEL || 'flash';
+const MAX_TRACKED_THREADS = clampInt(process.env.MAX_TRACKED_THREADS, 200, 10, 2000);
+const MAX_USER_TEXT_CHARS = clampInt(process.env.MAX_USER_TEXT_CHARS, 4000, 100, 20000);
+const AGENTAPI_TIMEOUT_MS = 120000;
 
 const STATE_DIR = path.join(os.homedir(), '.coloringbook-slack-bridge');
 const THREADS_FILE = path.join(STATE_DIR, 'threads.json');
-const MAX_TRACKED_THREADS = 200;
+const VALID_THREAD_TS = /^\d+\.\d+$/;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function clampInt(raw, fallback, minVal, maxVal) {
+  const parsed = Number.parseInt(raw || '', 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(Math.max(parsed, minVal), maxVal);
+}
 
 if (!SLACK_APP_TOKEN || !SLACK_BOT_TOKEN) {
   console.error(
     'Both SLACK_APP_TOKEN (xapp-...) and SLACK_BOT_TOKEN (xoxb-...) are required.',
   );
   process.exit(1);
+}
+
+if (ALLOWED_USER_IDS.size === 0) {
+  console.warn(
+    'Warning: ALLOWED_USER_IDS is empty; any user in the configured channel can trigger tasks.',
+  );
 }
 
 if (!process.env.ANTIGRAVITY_LS_ADDRESS) {
@@ -52,22 +78,36 @@ if (!process.env.ANTIGRAVITY_LS_ADDRESS) {
 }
 
 function loadThreads() {
+  const map = Object.create(null);
   try {
-    if (!fs.existsSync(THREADS_FILE)) return {};
-    return JSON.parse(fs.readFileSync(THREADS_FILE, 'utf8'));
+    if (!fs.existsSync(THREADS_FILE)) return map;
+    const parsed = JSON.parse(fs.readFileSync(THREADS_FILE, 'utf8'));
+    if (parsed && typeof parsed === 'object') {
+      for (const [key, val] of Object.entries(parsed)) {
+        if (VALID_THREAD_TS.test(key) && typeof val === 'string' && UUID_REGEX.test(val)) {
+          map[key] = val;
+        }
+      }
+    }
   } catch {
-    return {};
+    // Return empty map on corrupted state file.
   }
+  return map;
 }
 
 function saveThreads(threads) {
-  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
   const entries = Object.entries(threads).slice(-MAX_TRACKED_THREADS);
-  const trimmed = Object.fromEntries(entries);
-  for (const key of Object.keys(threads)) {
-    if (!(key in trimmed)) delete threads[key];
+  const trimmed = Object.create(null);
+  for (const [k, v] of entries) {
+    trimmed[k] = v;
   }
-  fs.writeFileSync(THREADS_FILE, JSON.stringify(trimmed, null, 2));
+  for (const key of Object.keys(threads)) {
+    if (!Object.hasOwn(trimmed, key)) delete threads[key];
+  }
+  const tmpFile = `${THREADS_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(trimmed, null, 2), { mode: 0o600 });
+  fs.renameSync(tmpFile, THREADS_FILE);
 }
 
 function extractConversationId(output) {
@@ -75,6 +115,14 @@ function extractConversationId(output) {
     /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
   );
   return uuidMatch ? uuidMatch[0] : null;
+}
+
+function sanitizeUserText(rawText) {
+  // Strip ASCII control characters (except newline and tab) and cap length.
+  return String(rawText || '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .trim()
+    .slice(0, MAX_USER_TEXT_CHARS);
 }
 
 function buildTaskPrompt({ userText, channelId, threadTs }) {
@@ -111,31 +159,35 @@ async function handleSlackEvent(event, threads) {
   if (!event || event.bot_id || event.subtype) return;
   if (event.type !== 'message' && event.type !== 'app_mention') return;
   if (event.channel && event.channel !== SLACK_CHANNEL_ID) return;
-  if (ALLOWED_USER_ID && event.user !== ALLOWED_USER_ID) return;
+  if (ALLOWED_USER_IDS.size > 0 && !ALLOWED_USER_IDS.has(event.user)) return;
 
-  const text = (event.text || '').trim();
+  const text = sanitizeUserText(event.text);
   if (!text) return;
 
   const channelId = event.channel || SLACK_CHANNEL_ID;
   const threadTs = event.thread_ts || event.ts;
+  if (!VALID_THREAD_TS.test(threadTs)) return;
   const isThreadReply = Boolean(event.thread_ts && event.thread_ts !== event.ts);
 
   await enqueueForThread(threadTs, async () => {
-    const existingConvId = threads[threadTs];
+    const existingConvId = Object.hasOwn(threads, threadTs) ? threads[threadTs] : null;
 
     if (existingConvId) {
       console.log(`Routing thread reply (${threadTs}) -> conversation ${existingConvId}`);
       try {
-        await execFileAsync(AGENTAPI_BIN, [
-          'send-message',
-          '--as-user',
-          existingConvId,
-          text,
-        ]);
+        await execFileAsync(
+          AGENTAPI_BIN,
+          ['send-message', '--as-user', existingConvId, text],
+          { timeout: AGENTAPI_TIMEOUT_MS },
+        );
       } catch (err) {
         // Fallback if invoked outside sidecar context where --as-user is restricted.
         console.warn(`--as-user failed (${err.message}); retrying standard send-message`);
-        await execFileAsync(AGENTAPI_BIN, ['send-message', existingConvId, text]);
+        await execFileAsync(
+          AGENTAPI_BIN,
+          ['send-message', existingConvId, text],
+          { timeout: AGENTAPI_TIMEOUT_MS },
+        );
       }
       return;
     }
@@ -164,12 +216,16 @@ async function handleSlackEvent(event, threads) {
       text: `Starting Antigravity task for: "${text.slice(0, 120)}"\nI'll post the PR link and CodeRabbit summary here for your merge approval.`,
     });
 
-    const { stdout, stderr } = await execFileAsync(AGENTAPI_BIN, [
-      'new-conversation',
-      `--model=${AGENT_MODEL}`,
-      `--title=${shortTitle}`,
-      prompt,
-    ]);
+    const { stdout, stderr } = await execFileAsync(
+      AGENTAPI_BIN,
+      [
+        'new-conversation',
+        `--model=${AGENT_MODEL}`,
+        `--title=${shortTitle}`,
+        prompt,
+      ],
+      { timeout: AGENTAPI_TIMEOUT_MS },
+    );
 
     const convId = extractConversationId(`${stdout}\n${stderr}`);
     if (convId) {
@@ -185,6 +241,7 @@ async function handleSlackEvent(event, threads) {
 async function openSocketUrl() {
   const response = await fetch('https://slack.com/api/apps.connections.open', {
     method: 'POST',
+    signal: AbortSignal.timeout(getSlackTimeoutMs()),
     headers: {
       Authorization: `Bearer ${SLACK_APP_TOKEN}`,
       'Content-Type': 'application/x-www-form-urlencoded',
