@@ -1,5 +1,6 @@
 package com.coloringbook.app.coloring_book_app
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -23,15 +24,31 @@ class MainActivity : FlutterActivity() {
                     val text = call.argument<String>("text")
                     shareImage(path, text)
                     result.success(null)
-                } catch (e: Exception) {
-                    result.error("share_failed", e.message, null)
+                } catch (_: IllegalArgumentException) {
+                    result.error("invalid_argument", "Invalid share image path", null)
+                } catch (_: SecurityException) {
+                    result.error("forbidden_path", "Share path outside allowed directory", null)
+                } catch (_: ActivityNotFoundException) {
+                    result.error("no_share_target", "No application available to share image", null)
+                } catch (_: Exception) {
+                    result.error("share_failed", "Unable to share image", null)
                 }
             }
     }
 
     // Plain startActivity chooser avoids startActivityForResult issues on some Android targets.
     private fun shareImage(path: String, text: String?) {
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", File(path))
+        val shareRoot = File(cacheDir, "share").canonicalFile
+        val target = File(path).canonicalFile
+        val rootPath = shareRoot.path + File.separator
+        if (!target.path.startsWith(rootPath)) {
+            throw SecurityException("Path outside share cache directory")
+        }
+        if (!target.isFile || !target.name.lowercase().endsWith(".png")) {
+            throw IllegalArgumentException("Target must be an existing PNG file")
+        }
+
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", target)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)

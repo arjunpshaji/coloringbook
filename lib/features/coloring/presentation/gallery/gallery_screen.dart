@@ -57,25 +57,34 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
   Future<void> _loadAll() async {
     setState(() => _isLoading = true);
-    final tags = await widget.templateRepository.getTags();
-    final favs = await widget.templateRepository.getFavoriteIds();
-    final templates = await widget.templateRepository.getTemplates(
+    final tagsFuture = widget.templateRepository.getTags();
+    final favsFuture = widget.templateRepository.getFavoriteIds();
+    final templatesFuture = widget.templateRepository.getTemplates(
       tagIds: _selectedTagIds,
     );
-    final artworks = await widget.storageRepository.listArtworks();
+    final artworksFuture = widget.storageRepository.listArtworks();
+
+    final tags = await tagsFuture;
+    final favs = await favsFuture;
+    final templates = await templatesFuture;
+    final artworks = await artworksFuture;
 
     final savedMap = <String, SavedArtwork>{};
-    final thumbsMap = <String, Uint8List>{};
     for (final art in artworks) {
       savedMap.putIfAbsent(art.templateId, () => art);
     }
-    for (final entry in savedMap.entries) {
-      final bytes =
-          await widget.storageRepository.loadPreviewBytes(entry.value);
-      if (bytes != null) {
-        thumbsMap[entry.key] = bytes;
-      }
-    }
+
+    final thumbEntries = await Future.wait(
+      savedMap.entries.map((entry) async {
+        final bytes =
+            await widget.storageRepository.loadPreviewBytes(entry.value);
+        return bytes == null ? null : MapEntry(entry.key, bytes);
+      }),
+    );
+    final thumbsMap = <String, Uint8List>{
+      for (final entry in thumbEntries)
+        if (entry != null) entry.key: entry.value,
+    };
 
     if (!mounted) return;
     setState(() {
