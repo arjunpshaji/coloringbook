@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:coloring_book_app/core/config/app_config.dart';
+import 'package:coloring_book_app/core/config/network_guard.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/local_artwork_storage_repository.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -113,6 +114,12 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
         )?.host,
         'cdn.example.com',
       );
+    });
+
+    test('NetworkGuard blocks loopback and private IP resolutions', () async {
+      expect(await NetworkGuard.isPublicDestination('127.0.0.1'), isFalse);
+      expect(await NetworkGuard.isPublicDestination('localhost'), isFalse);
+      expect(await NetworkGuard.isPublicDestination('192.168.1.1'), isFalse);
     });
   });
 

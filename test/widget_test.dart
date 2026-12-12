@@ -214,12 +214,15 @@ void main() {
         ),
       );
 
-      // Allow post-frame async isolate SVG parsing to complete.
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
+      // Allow post-frame async isolate SVG parsing to complete deterministically.
       await tester.pump();
-      await tester.pump();
+      for (int i = 0; i < 40; i++) {
+        if (find.text('Loading illustration...').evaluate().isEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+      }
 
       expect(find.text('Loading illustration...'), findsNothing);
       expect(find.byTooltip('Undo'), findsOneWidget);

@@ -50,6 +50,7 @@ const AGENTAPI_TIMEOUT_MS = 120000;
 const STATE_DIR = path.join(os.homedir(), '.coloringbook-slack-bridge');
 const THREADS_FILE = path.join(STATE_DIR, 'threads.json');
 const VALID_THREAD_TS = /^\d+\.\d+$/;
+const VALID_USER_ID = /^[UW][A-Z0-9]{6,}$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function clampInt(raw, fallback, minVal, maxVal) {
@@ -84,8 +85,20 @@ function loadThreads() {
     const parsed = JSON.parse(fs.readFileSync(THREADS_FILE, 'utf8'));
     if (parsed && typeof parsed === 'object') {
       for (const [key, val] of Object.entries(parsed)) {
-        if (VALID_THREAD_TS.test(key) && typeof val === 'string' && UUID_REGEX.test(val)) {
-          map[key] = val;
+        if (!VALID_THREAD_TS.test(key)) continue;
+        if (typeof val === 'string' && UUID_REGEX.test(val)) {
+          map[key] = { convId: val, ownerUserId: null };
+        } else if (
+          val &&
+          typeof val === 'object' &&
+          typeof val.convId === 'string' &&
+          UUID_REGEX.test(val.convId)
+        ) {
+          const ownerUserId =
+            typeof val.ownerUserId === 'string' && VALID_USER_ID.test(val.ownerUserId)
+              ? val.ownerUserId
+              : null;
+          map[key] = { convId: val.convId, ownerUserId };
         }
       }
     }
@@ -170,9 +183,20 @@ async function handleSlackEvent(event, threads) {
   const isThreadReply = Boolean(event.thread_ts && event.thread_ts !== event.ts);
 
   await enqueueForThread(threadTs, async () => {
-    const existingConvId = Object.hasOwn(threads, threadTs) ? threads[threadTs] : null;
+    const existingEntry = Object.hasOwn(threads, threadTs) ? threads[threadTs] : null;
 
-    if (existingConvId) {
+    if (existingEntry) {
+      if (existingEntry.ownerUserId && event.user !== existingEntry.ownerUserId) {
+        await postSlackMessage({
+          token: SLACK_BOT_TOKEN,
+          channel: channelId,
+          threadTs,
+          text: `Only the task initiator (<@${existingEntry.ownerUserId}>) may send replies or approvals in this thread.`,
+        });
+        return;
+      }
+
+      const existingConvId = existingEntry.convId;
       console.log(`Routing thread reply (${threadTs}) -> conversation ${existingConvId}`);
       try {
         await execFileAsync(
@@ -229,7 +253,10 @@ async function handleSlackEvent(event, threads) {
 
     const convId = extractConversationId(`${stdout}\n${stderr}`);
     if (convId) {
-      threads[threadTs] = convId;
+      threads[threadTs] = {
+        convId,
+        ownerUserId: typeof event.user === 'string' ? event.user : null,
+      };
       saveThreads(threads);
       console.log(`Mapped thread ${threadTs} -> conversation ${convId}`);
     } else {

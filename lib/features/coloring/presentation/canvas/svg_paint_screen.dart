@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:coloring_book_app/core/config/app_config.dart';
+import 'package:coloring_book_app/core/config/network_guard.dart';
 import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
@@ -199,9 +200,15 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       }
     }
 
+    if (!await NetworkGuard.isPublicDestination(validUri.host)) {
+      debugPrint('Blocked remote SVG resolving to non-public IP: ${validUri.host}');
+      return null;
+    }
+
     final client = http.Client();
     try {
-      final request = http.Request('GET', validUri);
+      final request = http.Request('GET', validUri)
+        ..followRedirects = false;
       final streamed = await client.send(request).timeout(timeout);
       if (streamed.statusCode != 200) {
         return null;
@@ -797,13 +804,24 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
   bool _isEraserStroke(Stroke s) => s.toolType == 'eraser';
 
+  bool _hasAnyFillChange() {
+    for (final entry in _fillColors.entries) {
+      final base = _baseColors[entry.key] ?? const Color(0xFFFFFFFF);
+      if (entry.value != base) return true;
+    }
+    return false;
+  }
+
+  bool _hasAnyVisibleStroke() =>
+      _baseStrokeLayer != null ||
+      _strokesByShape.values.any(
+        (list) => list.any(_strokeRendersVisibly),
+      );
+
   bool get _canSaveArtwork =>
       _hasBeenReset ||
-      _undoStack.any((a) => a is FillAction) ||
-      (_hasVisibleContent &&
-          _undoStack.any(
-            (a) => a is StrokeAction && _strokeRendersVisibly(a.stroke),
-          ));
+      _hasAnyFillChange() ||
+      (_hasVisibleContent && _hasAnyVisibleStroke());
 
   void _updateContentAfterStroke(Stroke stroke) {
     if (_isEraserStroke(stroke)) {

@@ -25,8 +25,16 @@ const BLOCKED_ENV_KEYS = new Set([
 
 const VALID_CHANNEL_ID = /^[CGD][A-Z0-9]{6,}$/;
 const VALID_THREAD_TS = /^\d+\.\d+$/;
+// Only non-authority settings may be loaded from the repository checkout's .env.
+const REPO_ENV_ALLOWLIST = new Set([
+  'SLACK_CHANNEL_ID',
+  'AGENT_MODEL',
+  'MAX_TRACKED_THREADS',
+  'MAX_USER_TEXT_CHARS',
+  'SLACK_API_TIMEOUT_MS',
+]);
 
-function parseAndApplyEnvFile(envPath) {
+function parseAndApplyEnvFile(envPath, { allowedKeys = null } = {}) {
   if (!fs.existsSync(envPath)) return;
   const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
   for (const rawLine of lines) {
@@ -36,6 +44,7 @@ function parseAndApplyEnvFile(envPath) {
     if (eq <= 0) continue;
     const key = line.slice(0, eq).trim();
     if (!VALID_ENV_KEY.test(key) || BLOCKED_ENV_KEYS.has(key)) continue;
+    if (allowedKeys && !allowedKeys.has(key)) continue;
 
     let val = line.slice(eq + 1).trim();
     if (
@@ -58,9 +67,9 @@ export function loadLocalEnvFile() {
     '..',
     '.env',
   );
-  // Load user secrets file first so it takes precedence over repo .env defaults.
+  // Load user secrets/authority config first; repo .env only supplies non-authority defaults.
   parseAndApplyEnvFile(userEnvPath);
-  parseAndApplyEnvFile(repoEnvPath);
+  parseAndApplyEnvFile(repoEnvPath, { allowedKeys: REPO_ENV_ALLOWLIST });
 }
 
 export function getSlackTimeoutMs() {
