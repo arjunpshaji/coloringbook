@@ -11,36 +11,27 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Local-first persistence storing `{id}_fills.json`, `{id}_strokes.png`, and
-/// `{id}_preview.png` inside the app documents directory (with a web fallback).
+/// Local-first persistence storing `{stem}_fills.json`, `{stem}_strokes.png`, and
+/// `{stem}_preview.png` inside the app documents directory (with a web fallback).
 ///
-/// Enforces path containment within the storage directory, sanitizes IDs,
-/// serializes index mutations, and uses atomic index writes.
+/// Enforces path containment within the storage directory, sanitizes file stems,
+/// shares directory-scoped mutation queues across instances, rejects mutations on
+/// corrupt index files, and uses unique atomic staging writes.
 class LocalArtworkStorageRepository implements ArtworkStorageRepository {
   static const String _indexFileName = 'artworks_index.json';
   static const String _webIndexKey = 'coloring_artworks_index';
   static const String _webBytesPrefix = 'coloring_artwork_bytes_';
 
+  static final Map<String, Future<void>> _dirQueues = {};
+  static int _tempWriteCounter = 0;
+
   final Future<Directory> Function()? _storageDirOverride;
-  Future<void> _mutationQueue = Future<void>.value();
 
   LocalArtworkStorageRepository({
     @visibleForTesting Future<Directory> Function()? storageDirOverride,
   }) : this._internal(storageDirOverride);
 
   LocalArtworkStorageRepository._internal(this._storageDirOverride);
-
-  Future<T> _synchronized<T>(Future<T> Function() action) {
-    final completer = Completer<T>();
-    _mutationQueue = _mutationQueue.then((_) async {
-      try {
-        completer.complete(await action());
-      } catch (e, st) {
-        completer.completeError(e, st);
-      }
-    });
-    return completer.future;
-  }
 
   Future<Directory> _ensureStorageDir() async {
     if (_storageDirOverride != null) {
@@ -58,6 +49,23 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
     return dir;
   }
 
+  Future<T> _synchronized<T>(Future<T> Function() action) async {
+    final String queueKey = kIsWeb
+        ? '__web__'
+        : p.canonicalize((await _ensureStorageDir()).path);
+    final prev = _dirQueues[queueKey] ?? Future<void>.value();
+    final completer = Completer<T>();
+    final next = prev.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    _dirQueues[queueKey] = next;
+    return completer.future;
+  }
+
   /// Resolves [candidatePath] only if it stays strictly inside [storageDir].
   File? _resolveSafeFile(Directory storageDir, String candidatePath) {
     if (candidatePath.trim().isEmpty) return null;
@@ -70,42 +78,54 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
     return File(targetCanonical);
   }
 
-  List<SavedArtwork> _decodeIndexList(String raw) {
+  List<SavedArtwork> _decodeIndexList(
+    String raw, {
+    required bool throwOnCorrupt,
+  }) {
     if (raw.trim().isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return [];
+      if (decoded is! List) {
+        if (throwOnCorrupt) {
+          throw const FormatException('Artwork index root is not a JSON list.');
+        }
+        return [];
+      }
       final items = <SavedArtwork>[];
       for (final entry in decoded) {
         if (entry is Map) {
           try {
             items.add(SavedArtwork.fromJson(Map<String, dynamic>.from(entry)));
           } catch (e) {
+            if (throwOnCorrupt) rethrow;
             debugPrint('Skipping malformed artwork index entry: $e');
           }
+        } else if (throwOnCorrupt) {
+          throw const FormatException('Artwork index contains non-map entry.');
         }
       }
       items.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       return items;
     } catch (e) {
+      if (throwOnCorrupt) rethrow;
       debugPrint('Failed to decode artwork index: $e');
       return [];
     }
   }
 
-  Future<List<SavedArtwork>> _readIndex() async {
+  Future<List<SavedArtwork>> _readIndex({bool throwOnCorrupt = false}) async {
     if (kIsWeb) {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_webIndexKey);
       if (raw == null) return [];
-      return _decodeIndexList(raw);
+      return _decodeIndexList(raw, throwOnCorrupt: throwOnCorrupt);
     }
 
     final dir = await _ensureStorageDir();
     final file = File(p.join(dir.path, _indexFileName));
     if (!await file.exists()) return [];
     final raw = await file.readAsString();
-    return _decodeIndexList(raw);
+    return _decodeIndexList(raw, throwOnCorrupt: throwOnCorrupt);
   }
 
   Future<void> _writeIndex(List<SavedArtwork> items) async {
@@ -117,7 +137,13 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
     }
     final dir = await _ensureStorageDir();
     final target = File(p.join(dir.path, _indexFileName));
-    final tempFile = File(p.join(dir.path, '$_indexFileName.tmp'));
+    final seq = _tempWriteCounter++;
+    final tempFile = File(
+      p.join(
+        dir.path,
+        '$_indexFileName.${seq}_${DateTime.now().microsecondsSinceEpoch}.tmp',
+      ),
+    );
     await tempFile.writeAsString(encoded, flush: true);
     await tempFile.rename(target.path);
   }
@@ -130,6 +156,40 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
       debugPrint('Failed to decode stored base64 bytes: $e');
       return null;
     }
+  }
+
+  String _allocateStorageStem({
+    required String artworkId,
+    required List<SavedArtwork> existingItems,
+    SavedArtwork? existingEntry,
+  }) {
+    if (existingEntry != null) {
+      final existingFillsBase = p.basename(existingEntry.fillsJsonPath);
+      if (existingFillsBase.endsWith('_fills.json') &&
+          existingFillsBase.length > '_fills.json'.length) {
+        final stem = existingFillsBase.substring(
+          0,
+          existingFillsBase.length - '_fills.json'.length,
+        );
+        if (stem == AppConfig.sanitizeIdentifier(stem, fallback: '')) {
+          return stem;
+        }
+      }
+    }
+
+    final baseStem = AppConfig.sanitizeIdentifier(artworkId, fallback: 'artwork');
+    final usedPaths = <String>{
+      for (final item in existingItems)
+        if (item.id != artworkId) item.fillsJsonPath,
+    };
+
+    var candidate = baseStem;
+    int suffix = 1;
+    while (usedPaths.any((path) => p.basename(path) == '${candidate}_fills.json')) {
+      candidate = '${baseStem}_$suffix';
+      suffix++;
+    }
+    return candidate;
   }
 
   @override
@@ -153,11 +213,26 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
     required Uint8List previewPngBytes,
   }) =>
       _synchronized(() async {
-        final rawId = existingArtworkId ??
-            '${template.id}_${DateTime.now().millisecondsSinceEpoch}';
-        final id = AppConfig.sanitizeIdentifier(
-          rawId,
-          fallback: 'artwork_${DateTime.now().millisecondsSinceEpoch}',
+        // Validate existing index before mutating files or overwriting the index.
+        final items = await _readIndex(throwOnCorrupt: true);
+
+        final String id;
+        if (existingArtworkId != null && existingArtworkId.isNotEmpty) {
+          id = existingArtworkId;
+        } else {
+          final safePrefix = AppConfig.sanitizeIdentifier(
+            template.id,
+            fallback: 'artwork',
+            maxLength: 64,
+          );
+          id = '${safePrefix}_${DateTime.now().millisecondsSinceEpoch}';
+        }
+
+        final existingEntry = items.where((e) => e.id == id).firstOrNull;
+        final stem = _allocateStorageStem(
+          artworkId: id,
+          existingItems: items,
+          existingEntry: existingEntry,
         );
         final now = DateTime.now();
 
@@ -167,20 +242,20 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
 
         if (kIsWeb) {
           final prefs = await SharedPreferences.getInstance();
-          fillsPath = '$_webBytesPrefix${id}_fills';
-          previewPath = '$_webBytesPrefix${id}_preview';
+          fillsPath = '$_webBytesPrefix${stem}_fills';
+          previewPath = '$_webBytesPrefix${stem}_preview';
           await prefs.setString(fillsPath, jsonEncode(drawingJson));
           await prefs.setString(previewPath, base64Encode(previewPngBytes));
           if (strokeLayerPngBytes != null) {
-            strokesPath = '$_webBytesPrefix${id}_strokes';
+            strokesPath = '$_webBytesPrefix${stem}_strokes';
             await prefs.setString(strokesPath, base64Encode(strokeLayerPngBytes));
           } else {
-            await prefs.remove('$_webBytesPrefix${id}_strokes');
+            await prefs.remove('$_webBytesPrefix${stem}_strokes');
           }
         } else {
           final dir = await _ensureStorageDir();
-          fillsPath = p.join(dir.path, '${id}_fills.json');
-          previewPath = p.join(dir.path, '${id}_preview.png');
+          fillsPath = p.join(dir.path, '${stem}_fills.json');
+          previewPath = p.join(dir.path, '${stem}_preview.png');
 
           final fillsFile = _resolveSafeFile(dir, fillsPath);
           final previewFile = _resolveSafeFile(dir, previewPath);
@@ -192,7 +267,7 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
           await previewFile.writeAsBytes(previewPngBytes, flush: true);
 
           final strokeFile =
-              _resolveSafeFile(dir, p.join(dir.path, '${id}_strokes.png'));
+              _resolveSafeFile(dir, p.join(dir.path, '${stem}_strokes.png'));
           if (strokeFile != null) {
             if (strokeLayerPngBytes != null) {
               strokesPath = strokeFile.path;
@@ -215,7 +290,6 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
           updatedAt: now,
         );
 
-        final items = await _readIndex();
         items.removeWhere((e) => e.id == id);
         items.insert(0, saved);
         await _writeIndex(items);
@@ -278,12 +352,13 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
 
   @override
   Future<void> deleteArtwork(String artworkId) => _synchronized(() async {
-        final items = await _readIndex();
+        final items = await _readIndex(throwOnCorrupt: true);
         final target = items.where((e) => e.id == artworkId).firstOrNull;
+        if (target == null) return;
+
         items.removeWhere((e) => e.id == artworkId);
         await _writeIndex(items);
 
-        if (target == null) return;
         if (kIsWeb) {
           final prefs = await SharedPreferences.getInstance();
           await prefs.remove(target.fillsJsonPath);

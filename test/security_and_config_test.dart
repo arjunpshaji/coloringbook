@@ -33,12 +33,14 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
         'EXPORT_SIZE': '50000',
         'MAX_SVG_BYTES': '100',
         'ALLOWED_SVG_HOSTS': 'cdn.example.com, .assets.example.org',
+        'ALLOW_UNLISTED_SVG_HOSTS': 'yes',
       });
 
       expect(cfg.canvasMaxZoom, 10.0);
       expect(cfg.undoHistoryLimit, 10);
       expect(cfg.exportSize, 2048.0);
       expect(cfg.maxSvgBytes, 65536);
+      expect(cfg.allowUnlistedSvgHosts, isTrue);
       expect(
         cfg.allowedSvgHosts,
         containsAll(['cdn.example.com', '.assets.example.org']),
@@ -58,20 +60,23 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
       expect(
         AppConfig.validateRemoteSvgUri(
           'http://cdn.example.com/a.svg',
-          allowedHostsOverride: {'cdn.example.com'},
+          allowedHostsOverride: const {'cdn.example.com'},
+          allowUnlistedOverride: true,
         ),
         isNull,
       );
       expect(
         AppConfig.validateRemoteSvgUri(
           'https://user:pass@cdn.example.com/a.svg',
-          allowedHostsOverride: {'cdn.example.com'},
+          allowedHostsOverride: const {'cdn.example.com'},
+          allowUnlistedOverride: true,
         ),
         isNull,
       );
       expect(
         AppConfig.validateRemoteSvgUri(
           'https://127.0.0.1/a.svg',
+          allowedHostsOverride: const {'127.0.0.1'},
           allowUnlistedOverride: true,
         ),
         isNull,
@@ -79,6 +84,7 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
       expect(
         AppConfig.validateRemoteSvgUri(
           'https://169.254.169.254/latest/meta-data',
+          allowedHostsOverride: const {'169.254.169.254'},
           allowUnlistedOverride: true,
         ),
         isNull,
@@ -86,18 +92,24 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
       expect(
         AppConfig.validateRemoteSvgUri(
           'https://localhost/a.svg',
+          allowedHostsOverride: const {'localhost'},
           allowUnlistedOverride: true,
         ),
         isNull,
       );
       expect(
-        AppConfig.validateRemoteSvgUri('https://unlisted.example.com/a.svg'),
+        AppConfig.validateRemoteSvgUri(
+          'https://unlisted.example.com/a.svg',
+          allowedHostsOverride: const <String>{},
+          allowUnlistedOverride: false,
+        ),
         isNull,
       );
       expect(
         AppConfig.validateRemoteSvgUri(
           'https://cdn.example.com/pages/penguin.svg',
-          allowedHostsOverride: {'cdn.example.com'},
+          allowedHostsOverride: const {'cdn.example.com'},
+          allowUnlistedOverride: false,
         )?.host,
         'cdn.example.com',
       );
@@ -127,24 +139,41 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
       );
     });
 
-    test('enforces byte and shape limits and deduplicates IDs', () {
-      const duplicateIdSvg = '''
+    test('skips empty paths before maxShapes and generates unique IDs', () {
+      const svgWithEmptyAndOccupiedSuffix = '''
         <svg xmlns="http://www.w3.org/2000/svg">
-          <path id="dup" fill="#FFFFFF" d="M0,0 L10,0 L10,10 Z"/>
-          <path id="dup" fill="#FFFFFF" d="M20,20 L30,20 L30,30 Z"/>
+          <path id="a_1" fill="#FFFFFF" d="M0,0 L10,0 L10,10 Z"/>
+          <path id="a" fill="#FFFFFF" d="M20,20 L30,20 L30,30 Z"/>
+          <path d=""/>
+          <path id="a" fill="#FFFFFF" d="M40,40 L50,40 L50,50 Z"/>
         </svg>
       ''';
-      final shapes = parseSvgIsolate(duplicateIdSvg);
-      expect(shapes.length, 2);
-      expect(shapes[0].id, 'dup');
-      expect(shapes[1].id, 'dup_1');
+      final shapes = parseSvgIsolate(svgWithEmptyAndOccupiedSuffix);
+      expect(shapes.length, 3);
+      expect(shapes.map((s) => s.id).toSet().length, 3);
+      expect(shapes.map((s) => s.id).toList(), ['a_1', 'a', 'a_2']);
+
+      const oneDrawableAndEmpty = '''
+        <svg xmlns="http://www.w3.org/2000/svg">
+          <path id="only" fill="#FFFFFF" d="M0,0 L10,0 L10,10 Z"/>
+          <path d=""/>
+        </svg>
+      ''';
+      final single = parseSvgIsolateWithLimits(
+        const SvgParseRequest(
+          svgString: oneDrawableAndEmpty,
+          maxBytes: 10000,
+          maxShapes: 1,
+        ),
+      );
+      expect(single.length, 1);
 
       expect(
         () => parseSvgIsolateWithLimits(
           const SvgParseRequest(
-            svgString: duplicateIdSvg,
+            svgString: svgWithEmptyAndOccupiedSuffix,
             maxBytes: 10000,
-            maxShapes: 1,
+            maxShapes: 2,
           ),
         ),
         throwsA(isA<FormatException>()),
@@ -205,10 +234,14 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
       expect(await outsideSecret.exists(), isTrue);
     });
 
-    test('serializes concurrent saveArtwork calls without losing index entries', () async {
+    test('serializes concurrent saves across multiple instances on same directory', () async {
+      final repo2 = LocalArtworkStorageRepository(
+        storageDirOverride: () async => storageDir,
+      );
+
       await Future.wait([
-        for (int i = 0; i < 5; i++)
-          repo.saveArtwork(
+        for (int i = 0; i < 6; i++)
+          (i.isEven ? repo : repo2).saveArtwork(
             template: ColoringTemplate(
               id: 'tmpl_$i',
               title: 'Template $i',
@@ -221,7 +254,94 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
       ]);
 
       final items = await repo.listArtworks();
-      expect(items.length, 5);
+      expect(items.length, 6);
+    });
+
+    test('rejects mutations when index is corrupt without overwriting index', () async {
+      await storageDir.create(recursive: true);
+      final indexFile = File(p.join(storageDir.path, 'artworks_index.json'));
+      const corruptPayload = '[{"id": "broken",}]';
+      await indexFile.writeAsString(corruptPayload);
+
+      await expectLater(
+        () => repo.saveArtwork(
+          template: const ColoringTemplate(
+            id: 'penguin',
+            title: 'Penguin',
+            svgSource: 'assets/coloring_pages/penguin.svg',
+          ),
+          drawingJson: {'fillColors': {}},
+          previewPngBytes: Uint8List.fromList([1, 2, 3]),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+
+      await expectLater(
+        () => repo.deleteArtwork('broken'),
+        throwsA(isA<FormatException>()),
+      );
+
+      expect(await indexFile.readAsString(), corruptPayload);
+    });
+
+    test('keeps exact existing IDs distinct and preserves timestamp suffix on long IDs', () async {
+      const templateA = ColoringTemplate(
+        id: 'draft.v1',
+        title: 'Draft Dot',
+        svgSource: 'assets/coloring_pages/penguin.svg',
+      );
+      const templateB = ColoringTemplate(
+        id: 'draft_v1',
+        title: 'Draft Underscore',
+        svgSource: 'assets/coloring_pages/penguin.svg',
+      );
+
+      await repo.saveArtwork(
+        template: templateA,
+        existingArtworkId: 'draft.v1',
+        drawingJson: {'fillColors': {'a': 1}},
+        previewPngBytes: Uint8List.fromList([1]),
+      );
+      await repo.saveArtwork(
+        template: templateB,
+        existingArtworkId: 'draft_v1',
+        drawingJson: {'fillColors': {'b': 2}},
+        previewPngBytes: Uint8List.fromList([2]),
+      );
+
+      // Updating draft.v1 must not overwrite draft_v1.
+      await repo.saveArtwork(
+        template: templateA,
+        existingArtworkId: 'draft.v1',
+        drawingJson: {'fillColors': {'a': 3}},
+        previewPngBytes: Uint8List.fromList([3]),
+      );
+
+      final items = await repo.listArtworks();
+      expect(items.length, 2);
+      final dotItem = items.firstWhere((e) => e.id == 'draft.v1');
+      final underItem = items.firstWhere((e) => e.id == 'draft_v1');
+      expect((await repo.loadDrawingJson(dotItem))?['fillColors'], {'a': 3});
+      expect((await repo.loadDrawingJson(underItem))?['fillColors'], {'b': 2});
+
+      // Long template ID (> 96 chars) keeps unique timestamp suffix.
+      final longTemplate = ColoringTemplate(
+        id: 'x' * 100,
+        title: 'Long ID',
+        svgSource: 'assets/coloring_pages/penguin.svg',
+      );
+      final firstLong = await repo.saveArtwork(
+        template: longTemplate,
+        drawingJson: {'fillColors': {}},
+        previewPngBytes: Uint8List.fromList([1]),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      final secondLong = await repo.saveArtwork(
+        template: longTemplate,
+        drawingJson: {'fillColors': {}},
+        previewPngBytes: Uint8List.fromList([2]),
+      );
+      expect(firstLong.id, isNot(secondLong.id));
     });
   });
 }

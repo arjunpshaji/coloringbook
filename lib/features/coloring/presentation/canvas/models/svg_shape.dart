@@ -205,16 +205,16 @@ List<RawSvgShape> parseSvgIsolateWithLimits(SvgParseRequest request) {
   int pathIndex = 0;
 
   for (final element in document.findAllElements('path')) {
-    if (shapes.length >= request.maxShapes) {
-      throw FormatException(
-        'SVG exceeds maximum shape count (${request.maxShapes}).',
-      );
-    }
-
     final d = element.getAttribute('d') ?? '';
     if (d.trim().isEmpty) {
       pathIndex++;
       continue;
+    }
+
+    if (shapes.length >= request.maxShapes) {
+      throw FormatException(
+        'SVG exceeds maximum shape count (${request.maxShapes}).',
+      );
     }
 
     String? id = element.getAttribute('id')?.trim();
@@ -225,8 +225,12 @@ List<RawSvgShape> parseSvgIsolateWithLimits(SvgParseRequest request) {
           : 'path_${pathIndex}_${d.hashCode}';
     }
     if (!seenIds.add(id)) {
-      id = '${id}_$pathIndex';
-      seenIds.add(id);
+      final baseId = id;
+      int suffix = 1;
+      do {
+        id = '${baseId}_$suffix';
+        suffix++;
+      } while (!seenIds.add(id));
     }
     pathIndex++;
 

@@ -14,10 +14,6 @@ class AppConfig {
     'WATERMARK_TEXT',
     defaultValue: 'Coloured with Color Studio',
   );
-  static const String _envShareChannelName = String.fromEnvironment(
-    'SHARE_CHANNEL_NAME',
-    defaultValue: 'com.coloringbook.app/share',
-  );
   static const String _envArtworkStorageDir = String.fromEnvironment(
     'ARTWORK_STORAGE_DIR',
     defaultValue: 'coloring_artworks',
@@ -26,9 +22,9 @@ class AppConfig {
     'ALLOWED_SVG_HOSTS',
     defaultValue: '',
   );
-  static const bool _envAllowUnlistedSvgHosts = bool.fromEnvironment(
+  static const String _envAllowUnlistedSvgHosts = String.fromEnvironment(
     'ALLOW_UNLISTED_SVG_HOSTS',
-    defaultValue: false,
+    defaultValue: 'false',
   );
   static const int _envMaxSvgBytes = int.fromEnvironment(
     'MAX_SVG_BYTES',
@@ -67,13 +63,15 @@ class AppConfig {
     defaultValue: 50,
   );
 
+  /// Must match the MethodChannel registered in Android `MainActivity.kt`.
+  static const String shareChannelName = 'com.coloringbook.app/share';
+
   static final AppConfigValues current = AppConfigValues.fromMap({
     'APP_NAME': _envAppName,
     'WATERMARK_TEXT': _envWatermarkText,
-    'SHARE_CHANNEL_NAME': _envShareChannelName,
     'ARTWORK_STORAGE_DIR': _envArtworkStorageDir,
     'ALLOWED_SVG_HOSTS': _envAllowedSvgHosts,
-    'ALLOW_UNLISTED_SVG_HOSTS': _envAllowUnlistedSvgHosts.toString(),
+    'ALLOW_UNLISTED_SVG_HOSTS': _envAllowUnlistedSvgHosts,
     'MAX_SVG_BYTES': _envMaxSvgBytes.toString(),
     'MAX_SVG_SHAPES': _envMaxSvgShapes.toString(),
     'NETWORK_TIMEOUT_SECONDS': _envNetworkTimeoutSeconds.toString(),
@@ -87,7 +85,6 @@ class AppConfig {
 
   static String get appName => current.appName;
   static String get watermarkText => current.watermarkText;
-  static String get shareChannelName => current.shareChannelName;
   static String get artworkStorageDir => current.artworkStorageDir;
   static Set<String> get allowedSvgHosts => current.allowedSvgHosts;
   static bool get allowUnlistedSvgHosts => current.allowUnlistedSvgHosts;
@@ -226,7 +223,6 @@ class AppConfig {
 class AppConfigValues {
   final String appName;
   final String watermarkText;
-  final String shareChannelName;
   final String artworkStorageDir;
   final Set<String> allowedSvgHosts;
   final bool allowUnlistedSvgHosts;
@@ -243,7 +239,6 @@ class AppConfigValues {
   const AppConfigValues({
     required this.appName,
     required this.watermarkText,
-    required this.shareChannelName,
     required this.artworkStorageDir,
     required this.allowedSvgHosts,
     required this.allowUnlistedSvgHosts,
@@ -294,7 +289,6 @@ class AppConfigValues {
     return AppConfigValues(
       appName: nonEmpty('APP_NAME', 'Color Studio'),
       watermarkText: nonEmpty('WATERMARK_TEXT', 'Coloured with Color Studio'),
-      shareChannelName: nonEmpty('SHARE_CHANNEL_NAME', 'com.coloringbook.app/share'),
       artworkStorageDir: AppConfig.sanitizeIdentifier(
         nonEmpty('ARTWORK_STORAGE_DIR', 'coloring_artworks'),
         fallback: 'coloring_artworks',

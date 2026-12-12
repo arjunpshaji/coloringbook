@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:coloring_book_app/core/config/app_config.dart';
@@ -181,33 +182,57 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
     final timeout = Duration(seconds: AppConfig.networkTimeoutSeconds);
     final maxBytes = AppConfig.maxSvgBytes;
+    final urlString = validUri.toString();
 
     if (!kIsWeb) {
       try {
-        final file = await _svgCache
-            .getSingleFile(validUri.toString())
-            .timeout(timeout);
-        final fileSize = await file.length();
-        if (fileSize > maxBytes) {
-          debugPrint('Cached SVG exceeds max size ($fileSize bytes)');
-          return null;
+        final cached = await _svgCache.getFileFromCache(urlString);
+        if (cached != null && await cached.file.exists()) {
+          final fileSize = await cached.file.length();
+          if (fileSize <= maxBytes) {
+            return await cached.file.readAsString();
+          }
+          await _svgCache.removeFile(urlString);
         }
-        return await file.readAsString();
       } catch (e) {
-        debugPrint('SVG cache unavailable, fetching directly: $e');
+        debugPrint('SVG cache lookup failed, fetching via network: $e');
       }
     }
 
-    final response = await http.get(validUri).timeout(timeout);
-    if (response.statusCode != 200) {
-      return null;
+    final client = http.Client();
+    try {
+      final request = http.Request('GET', validUri);
+      final streamed = await client.send(request).timeout(timeout);
+      if (streamed.statusCode != 200) {
+        return null;
+      }
+      final contentLength = streamed.contentLength;
+      if (contentLength != null && contentLength > maxBytes) {
+        debugPrint('Remote SVG Content-Length exceeds max size ($contentLength bytes)');
+        return null;
+      }
+
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in streamed.stream.timeout(timeout)) {
+        if (builder.length + chunk.length > maxBytes) {
+          debugPrint('Remote SVG stream exceeded $maxBytes byte limit');
+          return null;
+        }
+        builder.add(chunk);
+      }
+
+      final bytes = builder.takeBytes();
+      if (!kIsWeb) {
+        try {
+          await _svgCache.putFile(urlString, bytes, fileExtension: 'svg');
+        } catch (e) {
+          debugPrint('Failed to cache downloaded SVG: $e');
+        }
+      }
+      return utf8.decode(bytes);
+    } finally {
+      client.close();
     }
-    final bytes = response.bodyBytes;
-    if (bytes.length > maxBytes) {
-      debugPrint('Remote SVG exceeds max size (${bytes.length} bytes)');
-      return null;
-    }
-    return utf8.decode(bytes);
   }
 
   Future<void> _loadSvgShapes() async {
@@ -260,6 +285,10 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
             bounds: bounds,
           ),
         );
+      }
+
+      if (rawShapes.isNotEmpty && shapes.isEmpty) {
+        throw const FormatException('No valid SVG paths could be parsed.');
       }
 
       for (final s in shapes) {
