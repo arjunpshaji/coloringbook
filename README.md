@@ -1,17 +1,24 @@
-# coloring_book_app
+# Color Studio (`coloring_book_app`)
 
-A new Flutter project.
+Standalone SVG vector-region coloring book app built with Flutter.
 
-## Getting Started
+## Environment Variables (`.env`)
 
-This project is a starting point for a Flutter application.
+Configuration variables are documented in [`.env.example`](.env.example).
 
-A few resources to get you started if this is your first Flutter project:
+1. Create your local `.env` (gitignored):
+   ```bash
+   cp .env.example .env
+   ```
+2. Run or build Flutter with `--dart-define-from-file=.env`:
+   ```bash
+   flutter run --dart-define-from-file=.env
+   ```
+3. Store sensitive Slack bridge tokens (`SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN`) in `~/.coloringbook-slack-bridge/.env` with `chmod 600` (see [`scripts/slack_bridge/README.md`](scripts/slack_bridge/README.md)).
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Verification
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter analyze
+flutter test
+```

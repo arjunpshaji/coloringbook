@@ -28,6 +28,23 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
     this.isDesktop = false,
   });
 
+  static const List<({String name, String label, String icon})> tools = [
+    (name: 'eraser', label: 'Eraser', icon: AppAssets.eraserIcon),
+    (name: 'bucket_fill', label: 'Fill', icon: AppAssets.paintTubeIcon),
+    (name: 'pencil', label: 'Pencil', icon: AppAssets.pencilIcon),
+    (name: 'brush', label: 'Brush', icon: AppAssets.brushIcon),
+    (name: 'glitter', label: 'Glitter', icon: AppAssets.glitterIcon),
+    (name: 'pattern', label: 'Pattern', icon: AppAssets.patternIcon),
+    (name: 'marker', label: 'Marker', icon: AppAssets.markerIcon),
+  ];
+
+  static List<Color> generateShades(Color base) {
+    return List.generate(
+      8,
+      (i) => Color.lerp(base, Colors.white, (i + 1) / 12.0)!,
+    );
+  }
+
   static const List<Color> baseColors = [
     Color(0xFF1E88E5), // Blue - initial default
     Color(0xFFE53935), // Red
@@ -61,35 +78,21 @@ class _DrawingToolsAndPaletteWidgetState
     extends State<DrawingToolsAndPaletteWidget> {
   late Color _selectedBaseColor;
   late Color _selectedShadeColor;
-
-  static const List<({String name, String label, String icon})> _tools = [
-    (name: 'eraser', label: 'Eraser', icon: AppAssets.eraserIcon),
-    (name: 'bucket_fill', label: 'Fill', icon: AppAssets.paintTubeIcon),
-    (name: 'pencil', label: 'Pencil', icon: AppAssets.pencilIcon),
-    (name: 'brush', label: 'Brush', icon: AppAssets.brushIcon),
-    (name: 'glitter', label: 'Glitter', icon: AppAssets.glitterIcon),
-    (name: 'pattern', label: 'Pattern', icon: AppAssets.patternIcon),
-    (name: 'marker', label: 'Marker', icon: AppAssets.markerIcon),
-  ];
+  late List<Color> _shades;
 
   @override
   void initState() {
     super.initState();
     _selectedBaseColor = widget.selectedColor;
     _selectedShadeColor = widget.selectedColor;
-  }
-
-  List<Color> _generateShades(Color base) {
-    return List.generate(
-      8,
-      (i) => Color.lerp(base, Colors.white, (i + 1) / 12.0)!,
-    );
+    _shades = DrawingToolsAndPaletteWidget.generateShades(_selectedBaseColor);
   }
 
   void _selectBaseColor(Color base) {
     setState(() {
       _selectedBaseColor = base;
       _selectedShadeColor = base;
+      _shades = DrawingToolsAndPaletteWidget.generateShades(base);
     });
     widget.onColorSelected(base);
   }
@@ -141,7 +144,9 @@ class _DrawingToolsAndPaletteWidgetState
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
-        children: _tools.map((t) => _buildToolButton(t)).toList(),
+        children: DrawingToolsAndPaletteWidget.tools
+            .map((t) => _buildToolButton(t))
+            .toList(),
       ),
     );
   }
@@ -243,7 +248,7 @@ class _DrawingToolsAndPaletteWidgetState
   }
 
   Widget _buildShadesRow() {
-    final shades = _generateShades(_selectedBaseColor);
+    final shades = _shades;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -381,16 +386,6 @@ class LandscapeToolRail extends StatelessWidget {
     this.isDesktop = false,
   });
 
-  static const List<({String name, String label, String icon})> _tools = [
-    (name: 'eraser', label: 'Eraser', icon: AppAssets.eraserIcon),
-    (name: 'bucket_fill', label: 'Fill', icon: AppAssets.paintTubeIcon),
-    (name: 'pencil', label: 'Pencil', icon: AppAssets.pencilIcon),
-    (name: 'brush', label: 'Brush', icon: AppAssets.brushIcon),
-    (name: 'glitter', label: 'Glitter', icon: AppAssets.glitterIcon),
-    (name: 'pattern', label: 'Pattern', icon: AppAssets.patternIcon),
-    (name: 'marker', label: 'Marker', icon: AppAssets.markerIcon),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -414,7 +409,7 @@ class LandscapeToolRail extends StatelessWidget {
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               child: Column(
-                children: _tools.map((tool) {
+                children: DrawingToolsAndPaletteWidget.tools.map((tool) {
                   final isSelected = selectedTool == tool.name ||
                       (tool.name == 'pattern' &&
                           selectedTool.startsWith('pattern'));
@@ -534,24 +529,19 @@ class LandscapeColorRail extends StatefulWidget {
 class _LandscapeColorRailState extends State<LandscapeColorRail> {
   late Color _selectedBaseColor;
   late Color _selectedShadeColor;
+  late List<Color> _shades;
 
   @override
   void initState() {
     super.initState();
     _selectedBaseColor = widget.selectedColor;
     _selectedShadeColor = widget.selectedColor;
-  }
-
-  List<Color> _generateShades(Color base) {
-    return List.generate(
-      8,
-      (i) => Color.lerp(base, Colors.white, (i + 1) / 12.0)!,
-    );
+    _shades = DrawingToolsAndPaletteWidget.generateShades(_selectedBaseColor);
   }
 
   @override
   Widget build(BuildContext context) {
-    final shades = _generateShades(_selectedBaseColor);
+    final shades = _shades;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
@@ -615,6 +605,8 @@ class _LandscapeColorRailState extends State<LandscapeColorRail> {
                         setState(() {
                           _selectedBaseColor = color;
                           _selectedShadeColor = color;
+                          _shades =
+                              DrawingToolsAndPaletteWidget.generateShades(color);
                         });
                         widget.onColorSelected(color);
                         if (widget.selectedTool == 'eraser' &&

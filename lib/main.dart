@@ -1,3 +1,4 @@
+import 'package:coloring_book_app/core/config/app_config.dart';
 import 'package:coloring_book_app/core/theme/app_theme.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/local_artwork_storage_repository.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/local_template_repository.dart';
@@ -23,7 +24,7 @@ class ColoringBookApp extends StatelessWidget {
     final shareService = PlatformShareService();
 
     return MaterialApp(
-      title: 'Color Studio',
+      title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: GalleryScreen(

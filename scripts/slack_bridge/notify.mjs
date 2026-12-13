@@ -9,10 +9,24 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export function loadLocalEnvFile() {
-  const envPath = path.join(os.homedir(), '.coloringbook-slack-bridge', '.env');
+const VALID_ENV_KEY = /^[A-Z_][A-Z0-9_]*$/;
+const BLOCKED_ENV_KEYS = new Set([
+  'PATH',
+  'HOME',
+  'NODE_OPTIONS',
+  'NODE_EXTRA_CA_CERTS',
+  'LD_PRELOAD',
+  'LD_LIBRARY_PATH',
+  'DYLD_INSERT_LIBRARIES',
+  'DYLD_LIBRARY_PATH',
+]);
+
+const VALID_CHANNEL_ID = /^[CGD][A-Z0-9]{6,}$/;
+const VALID_THREAD_TS = /^\d+\.\d+$/;
+
+function parseAndApplyEnvFile(envPath) {
   if (!fs.existsSync(envPath)) return;
   const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
   for (const rawLine of lines) {
@@ -21,17 +35,38 @@ export function loadLocalEnvFile() {
     const eq = line.indexOf('=');
     if (eq <= 0) continue;
     const key = line.slice(0, eq).trim();
+    if (!VALID_ENV_KEY.test(key) || BLOCKED_ENV_KEYS.has(key)) continue;
+
     let val = line.slice(eq + 1).trim();
     if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
+      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
     ) {
       val = val.slice(1, -1);
     }
-    if (key && !(key in process.env)) {
+    if (!(key in process.env)) {
       process.env[key] = val;
     }
   }
+}
+
+export function loadLocalEnvFile() {
+  const userEnvPath = path.join(os.homedir(), '.coloringbook-slack-bridge', '.env');
+  const repoEnvPath = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '..',
+    '..',
+    '.env',
+  );
+  // Load user secrets file first so it takes precedence over repo .env defaults.
+  parseAndApplyEnvFile(userEnvPath);
+  parseAndApplyEnvFile(repoEnvPath);
+}
+
+export function getSlackTimeoutMs() {
+  const parsed = Number.parseInt(process.env.SLACK_API_TIMEOUT_MS || '15000', 10);
+  if (!Number.isFinite(parsed)) return 15000;
+  return Math.min(Math.max(parsed, 1000), 60000);
 }
 
 function parseArgs(argv) {
@@ -50,15 +85,23 @@ function parseArgs(argv) {
 }
 
 export async function postSlackMessage({ token, channel, threadTs, text }) {
+  if (!VALID_CHANNEL_ID.test(channel)) {
+    throw new Error(`Invalid Slack channel ID: ${channel}`);
+  }
+  if (threadTs && !VALID_THREAD_TS.test(threadTs)) {
+    throw new Error(`Invalid Slack thread timestamp: ${threadTs}`);
+  }
+
   const response = await fetch('https://slack.com/api/chat.postMessage', {
     method: 'POST',
+    signal: AbortSignal.timeout(getSlackTimeoutMs()),
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json; charset=utf-8',
     },
     body: JSON.stringify({
       channel,
-      text,
+      text: String(text).slice(0, 39000),
       ...(threadTs ? { thread_ts: threadTs } : {}),
     }),
   });

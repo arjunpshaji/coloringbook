@@ -51,22 +51,27 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
   }
 
   Future<void> _loadData() async {
-    if (_previewBytes == null) {
-      final loaded =
-          await widget.storageRepository.loadPreviewBytes(widget.artwork);
-      if (mounted && loaded != null) {
-        setState(() => _previewBytes = loaded);
-      }
+    final previewFuture = _previewBytes == null
+        ? widget.storageRepository.loadPreviewBytes(widget.artwork)
+        : Future<Uint8List?>.value(null);
+    final artworksFuture = widget.storageRepository.listArtworks();
+
+    final loadedPreview = await previewFuture;
+    if (mounted && loadedPreview != null) {
+      setState(() => _previewBytes = loadedPreview);
     }
 
-    final artworks = await widget.storageRepository.listArtworks();
-    final thumbs = <String, Uint8List>{};
-    for (final item in artworks) {
-      final bytes = await widget.storageRepository.loadPreviewBytes(item);
-      if (bytes != null) {
-        thumbs[item.id] = bytes;
-      }
-    }
+    final artworks = await artworksFuture;
+    final thumbEntries = await Future.wait(
+      artworks.map((item) async {
+        final bytes = await widget.storageRepository.loadPreviewBytes(item);
+        return bytes == null ? null : MapEntry(item.id, bytes);
+      }),
+    );
+    final thumbs = <String, Uint8List>{
+      for (final entry in thumbEntries)
+        if (entry != null) entry.key: entry.value,
+    };
 
     if (mounted) {
       setState(() {

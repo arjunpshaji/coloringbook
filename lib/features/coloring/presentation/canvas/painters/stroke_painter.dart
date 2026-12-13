@@ -15,6 +15,56 @@ class StrokePainter extends CustomPainter {
   StrokePainter({required this.selectedTool, required this.strokes})
       : _totalPoints = strokes.fold(0, (sum, s) => sum + s.points.length);
 
+  // Reusable Paint & MaskFilter caches (UI-thread synchronous only).
+  static final Paint _reusableStrokePaint = Paint()..isAntiAlias = true;
+  static final Paint _reusableFillPaint = Paint()
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+  static final Paint _markerBlurPaint = Paint()
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2)
+    ..style = PaintingStyle.stroke
+    ..isAntiAlias = true;
+  static final Paint _glitterGlowPaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.4)
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2)
+    ..isAntiAlias = true;
+  static final Paint _glitterCorePaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.9)
+    ..isAntiAlias = true;
+  static final Paint _glitterStarPaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.8)
+    ..strokeWidth = 0.8
+    ..strokeCap = StrokeCap.round
+    ..isAntiAlias = true;
+  static final Paint _crossPaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.4)
+    ..strokeWidth = 0.8
+    ..strokeCap = StrokeCap.round
+    ..isAntiAlias = true;
+
+  static const _brushLayers = [
+    (0.05, 1.55, 0.68),
+    (0.14, 1.32, 0.42),
+    (0.30, 1.12, 0.26),
+    (0.52, 0.90, 0.16),
+    (0.82, 0.68, 0.15),
+  ];
+  static final Map<double, List<MaskFilter>> _brushFilterCache = {};
+
+  static List<MaskFilter> _filtersForWidth(double width) {
+    final existing = _brushFilterCache[width];
+    if (existing != null) return existing;
+    if (_brushFilterCache.length >= 32) {
+      _brushFilterCache.remove(_brushFilterCache.keys.first);
+    }
+    final created = [
+      for (final (_, _, bMul) in _brushLayers)
+        MaskFilter.blur(BlurStyle.normal, width * bMul),
+    ];
+    _brushFilterCache[width] = created;
+    return created;
+  }
+
   @override
   bool shouldRepaint(covariant StrokePainter oldDelegate) {
     return oldDelegate._totalPoints != _totalPoints ||
@@ -71,44 +121,47 @@ class StrokePainter extends CustomPainter {
   }
 
   void _drawEraser(Canvas canvas, Stroke stroke) {
-    final paint = Paint()
+    if (stroke.points.length == 1) {
+      _reusableFillPaint
+        ..blendMode = BlendMode.clear
+        ..color = Colors.transparent;
+      canvas.drawCircle(
+        stroke.points.first,
+        stroke.width / 2,
+        _reusableFillPaint,
+      );
+      _reusableFillPaint.blendMode = BlendMode.srcOver;
+      return;
+    }
+
+    _reusableStrokePaint
       ..blendMode = BlendMode.clear
+      ..color = Colors.transparent
       ..strokeWidth = stroke.width
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
+      ..maskFilter = null;
 
-    if (stroke.points.length == 1) {
-      canvas.drawCircle(
-        stroke.points.first,
-        stroke.width / 2,
-        Paint()..blendMode = BlendMode.clear,
-      );
-      return;
-    }
-
-    _drawPath(canvas, stroke.points, paint);
+    _drawPath(canvas, stroke.points, _reusableStrokePaint);
+    _reusableStrokePaint.blendMode = BlendMode.srcOver;
   }
 
   void _drawMarker(Canvas canvas, Stroke stroke) {
-    final inner = Paint()
+    _markerBlurPaint
       ..color = stroke.color.withValues(alpha: 0.4)
-      ..strokeWidth = stroke.width + 2
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2)
-      ..style = PaintingStyle.stroke;
+      ..strokeWidth = stroke.width + 2;
+    _drawPath(canvas, stroke.points, _markerBlurPaint);
 
-    _drawPath(canvas, stroke.points, inner);
-
-    final center = Paint()
+    _reusableStrokePaint
+      ..blendMode = BlendMode.srcOver
       ..color = stroke.color
       ..strokeWidth = stroke.width
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.butt
       ..strokeJoin = StrokeJoin.bevel
-      ..isAntiAlias = true;
-
-    _drawPath(canvas, stroke.points, center);
+      ..maskFilter = null;
+    _drawPath(canvas, stroke.points, _reusableStrokePaint);
   }
 
   void _drawBrushEdge(Canvas canvas, Stroke stroke) {
@@ -116,27 +169,23 @@ class StrokePainter extends CustomPainter {
 
     final smoothPath = _buildSmoothPath(stroke.points);
     final w = stroke.width;
+    final filters = _filtersForWidth(w);
 
-    const layers = [
-      (0.05, 1.55, 0.68),
-      (0.14, 1.32, 0.42),
-      (0.30, 1.12, 0.26),
-      (0.52, 0.90, 0.16),
-      (0.82, 0.68, 0.15),
-    ];
+    final paint = _reusableStrokePaint
+      ..blendMode = BlendMode.srcOver
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
 
-    for (final (alpha, wMul, bMul) in layers) {
-      canvas.drawPath(
-        smoothPath,
-        Paint()
-          ..color = stroke.color.withValues(alpha: alpha)
-          ..strokeWidth = w * wMul
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * bMul),
-      );
+    for (int i = 0; i < _brushLayers.length; i++) {
+      final (alpha, wMul, _) = _brushLayers[i];
+      paint
+        ..color = stroke.color.withValues(alpha: alpha)
+        ..strokeWidth = w * wMul
+        ..maskFilter = filters[i];
+      canvas.drawPath(smoothPath, paint);
     }
+    paint.maskFilter = null;
   }
 
   Path _buildSmoothPath(List<Offset> points) {
@@ -158,104 +207,87 @@ class StrokePainter extends CustomPainter {
   }
 
   void _drawNormal(Canvas canvas, Stroke stroke) {
-    final paint = Paint()
+    _reusableStrokePaint
+      ..blendMode = BlendMode.srcOver
       ..color = stroke.color
       ..strokeWidth = stroke.width
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
+      ..maskFilter = null;
 
-    _drawPath(canvas, stroke.points, paint);
+    _drawPath(canvas, stroke.points, _reusableStrokePaint);
   }
 
   void _drawGlitter(Canvas canvas, Stroke stroke) {
-    final basePaint = Paint()
+    _reusableStrokePaint
+      ..blendMode = BlendMode.srcOver
       ..color = stroke.color
       ..strokeWidth = stroke.width
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
+      ..maskFilter = null;
 
-    _drawPath(canvas, stroke.points, basePaint);
+    _drawPath(canvas, stroke.points, _reusableStrokePaint);
 
     final rand = Random(stroke.hashCode ^ 8888);
-
-    final glowPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.4)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2)
-      ..isAntiAlias = true;
-
-    final corePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.9)
-      ..isAntiAlias = true;
-
-    final starPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.8)
-      ..strokeWidth = 0.8
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
 
     for (int i = 1; i < stroke.points.length; i++) {
       final a = stroke.points[i - 1];
       final b = stroke.points[i];
-      var dir = b - a;
-      final len = dir.distance;
+      final dx = b.dx - a.dx;
+      final dy = b.dy - a.dy;
+      final len = sqrt(dx * dx + dy * dy);
       if (len == 0) continue;
-      dir = dir / len;
-      final n = Offset(-dir.dy, dir.dx);
+      final dirX = dx / len;
+      final dirY = dy / len;
+      final normX = -dirY;
+      final normY = dirX;
       final steps = max(1, (len / 8).floor());
 
       for (int s = 0; s < steps; s++) {
         final t = s / steps;
-        final base = Offset(
-          ui.lerpDouble(a.dx, b.dx, t)!,
-          ui.lerpDouble(a.dy, b.dy, t)!,
-        );
+        final baseX = a.dx + dx * t;
+        final baseY = a.dy + dy * t;
         final spread = (rand.nextDouble() - 0.5) * stroke.width * 2;
         final along = (rand.nextDouble() - 0.5) * stroke.width * 1.2;
-        final p = base + n * spread + dir * along;
+        final p = Offset(
+          baseX + normX * spread + dirX * along,
+          baseY + normY * spread + dirY * along,
+        );
 
-        canvas.drawCircle(p, 1.5 + rand.nextDouble() * 1.5, glowPaint);
-        canvas.drawCircle(p, 0.6 + rand.nextDouble() * 0.4, corePaint);
+        canvas.drawCircle(p, 1.5 + rand.nextDouble() * 1.5, _glitterGlowPaint);
+        canvas.drawCircle(p, 0.6 + rand.nextDouble() * 0.4, _glitterCorePaint);
 
         if (rand.nextDouble() < 0.1) {
-          _drawStarOptimized(
-            canvas,
-            p,
-            1.2 + rand.nextDouble() * 0.8,
-            starPaint,
-          );
+          _drawStarOptimized(canvas, p, 1.2 + rand.nextDouble() * 0.8);
         }
       }
     }
   }
 
-  static final Paint _crossPaint = Paint()
-    ..strokeWidth = 0.8
-    ..strokeCap = StrokeCap.round
-    ..isAntiAlias = true;
+  void _drawStarOptimized(Canvas canvas, Offset center, double size) {
+    canvas.drawLine(
+      Offset(center.dx - size, center.dy),
+      Offset(center.dx + size, center.dy),
+      _glitterStarPaint,
+    );
+    canvas.drawLine(
+      Offset(center.dx, center.dy - size),
+      Offset(center.dx, center.dy + size),
+      _glitterStarPaint,
+    );
 
-  void _drawStarOptimized(
-    Canvas canvas,
-    Offset center,
-    double size,
-    Paint paint,
-  ) {
-    canvas.drawLine(center + Offset(-size, 0), center + Offset(size, 0), paint);
-    canvas.drawLine(center + Offset(0, -size), center + Offset(0, size), paint);
-
-    _crossPaint.color = paint.color.withValues(alpha: 0.5);
     final s45 = size * 0.7;
     canvas.drawLine(
-      center + Offset(-s45, -s45),
-      center + Offset(s45, s45),
+      Offset(center.dx - s45, center.dy - s45),
+      Offset(center.dx + s45, center.dy + s45),
       _crossPaint,
     );
     canvas.drawLine(
-      center + Offset(s45, -s45),
-      center + Offset(-s45, s45),
+      Offset(center.dx + s45, center.dy - s45),
+      Offset(center.dx - s45, center.dy + s45),
       _crossPaint,
     );
   }
@@ -296,19 +328,20 @@ class StrokePainter extends CustomPainter {
   }
 
   void _drawPattern1(Canvas canvas, Stroke stroke) {
-    final paint = Paint()
-      ..color = stroke.color
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
+    _reusableFillPaint
+      ..blendMode = BlendMode.srcOver
+      ..color = stroke.color;
 
     final samples = _resampleByDistance(stroke.points, stroke.width * 2.2);
+    final combinedPath = Path();
+    final starSize = stroke.width * 1.2;
     for (final p in samples) {
-      _drawStarShape(canvas, p, stroke.width * 1.2, paint);
+      _appendStarShape(combinedPath, p, starSize);
     }
+    canvas.drawPath(combinedPath, _reusableFillPaint);
   }
 
-  void _drawStarShape(Canvas canvas, Offset center, double size, Paint paint) {
-    final path = Path();
+  void _appendStarShape(Path path, Offset center, double size) {
     const int points = 5;
     final double outerRadius = size;
     final double innerRadius = size * 0.45;
@@ -326,131 +359,151 @@ class StrokePainter extends CustomPainter {
       angle += pi / points;
     }
     path.close();
-    canvas.drawPath(path, paint);
   }
 
   void _drawPattern2(Canvas canvas, Stroke stroke) {
-    final paint = Paint()..color = stroke.color;
+    _reusableFillPaint
+      ..blendMode = BlendMode.srcOver
+      ..color = stroke.color;
     final samples = _resampleByDistance(stroke.points, stroke.width * 2.8);
+    final petalR = stroke.width * 0.3;
+    final centerR = stroke.width * 0.6;
+    final w = stroke.width;
 
     for (final p in samples) {
-      canvas.drawCircle(p, stroke.width * 0.3, paint);
-      canvas.drawCircle(p + Offset(stroke.width, 0), stroke.width * 0.3, paint);
-      canvas.drawCircle(p + Offset(-stroke.width, 0), stroke.width * 0.3, paint);
-      canvas.drawCircle(p + Offset(0, stroke.width), stroke.width * 0.3, paint);
-      canvas.drawCircle(p + Offset(0, -stroke.width), stroke.width * 0.3, paint);
-      canvas.drawCircle(p, stroke.width * 0.6, paint);
+      canvas.drawCircle(p, petalR, _reusableFillPaint);
+      canvas.drawCircle(Offset(p.dx + w, p.dy), petalR, _reusableFillPaint);
+      canvas.drawCircle(Offset(p.dx - w, p.dy), petalR, _reusableFillPaint);
+      canvas.drawCircle(Offset(p.dx, p.dy + w), petalR, _reusableFillPaint);
+      canvas.drawCircle(Offset(p.dx, p.dy - w), petalR, _reusableFillPaint);
+      canvas.drawCircle(p, centerR, _reusableFillPaint);
     }
   }
 
   void _drawPattern3(Canvas canvas, Stroke stroke) {
-    final paint = Paint()
+    _reusableStrokePaint
+      ..blendMode = BlendMode.srcOver
       ..color = stroke.color
       ..strokeWidth = stroke.width * 0.8
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.miter
+      ..maskFilter = null;
 
     if (stroke.points.length == 1) {
-      canvas.drawCircle(stroke.points.first, stroke.width * 0.4, paint);
+      canvas.drawCircle(
+        stroke.points.first,
+        stroke.width * 0.4,
+        _reusableStrokePaint,
+      );
       return;
     }
 
+    final path = Path();
     for (int i = 0; i < stroke.points.length - 1; i++) {
       final p1 = stroke.points[i];
       final p2 = stroke.points[i + 1];
       final offset = i.isEven ? 5.0 : -5.0;
-      final zigZagPoint = Offset(
-        (p1.dx + p2.dx) / 2,
-        (p1.dy + p2.dy) / 2 + offset,
-      );
-      final path = Path()
-        ..moveTo(p1.dx, p1.dy)
-        ..lineTo(zigZagPoint.dx, zigZagPoint.dy);
-      canvas.drawPath(path, paint);
+      path.moveTo(p1.dx, p1.dy);
+      path.lineTo((p1.dx + p2.dx) / 2, (p1.dy + p2.dy) / 2 + offset);
     }
+    canvas.drawPath(path, _reusableStrokePaint);
   }
 
   void _drawPattern4(Canvas canvas, Stroke stroke) {
-    final paint = Paint()
+    _reusableStrokePaint
+      ..blendMode = BlendMode.srcOver
       ..color = stroke.color
       ..strokeWidth = stroke.width * 0.7
       ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
+      ..style = PaintingStyle.stroke
+      ..maskFilter = null;
 
     if (stroke.points.length == 1) {
-      canvas.drawPoints(ui.PointMode.points, [stroke.points.first], paint);
+      canvas.drawPoints(
+        ui.PointMode.points,
+        stroke.points,
+        _reusableStrokePaint,
+      );
       return;
     }
 
-    for (int i = 0; i < stroke.points.length - 1; i++) {
-      final p = stroke.points[i];
-      final dy = sin(i * 0.5) * (stroke.width * 1.5);
-      canvas.drawPoints(ui.PointMode.points, [Offset(p.dx, p.dy + dy)], paint);
-    }
+    final amp = stroke.width * 1.5;
+    final pts = <Offset>[
+      for (int i = 0; i < stroke.points.length - 1; i++)
+        Offset(stroke.points[i].dx, stroke.points[i].dy + sin(i * 0.5) * amp),
+    ];
+    canvas.drawPoints(ui.PointMode.points, pts, _reusableStrokePaint);
   }
 
   void _drawPattern5(Canvas canvas, Stroke stroke) {
-    final paint = Paint()
-      ..color = stroke.color.withValues(alpha: 0.9)
-      ..style = PaintingStyle.fill;
+    _reusableFillPaint
+      ..blendMode = BlendMode.srcOver
+      ..color = stroke.color.withValues(alpha: 0.9);
 
     final samples = _resampleByDistance(stroke.points, stroke.width * 0.9);
+    final rMain = stroke.width * 0.6;
+    final rDot = stroke.width * 0.25;
     for (int i = 0; i < samples.length; i++) {
       final p = samples[i];
-      canvas.drawCircle(p, stroke.width * 0.6, paint);
+      canvas.drawCircle(p, rMain, _reusableFillPaint);
       if (i % 3 == 0) {
         final r1 = ((i * 1664525 + 1013904223) & 0xFFFF) / 0xFFFF * 4.0;
         final r2 = ((i * 22695477 + 1) & 0xFFFF) / 0xFFFF * 4.0;
-        canvas.drawCircle(p + Offset(r1, r2), stroke.width * 0.25, paint);
+        canvas.drawCircle(Offset(p.dx + r1, p.dy + r2), rDot, _reusableFillPaint);
       }
     }
   }
 
   void _drawPattern6(Canvas canvas, Stroke stroke) {
-    final paint = Paint()
-      ..color = stroke.color.withValues(alpha: 0.9)
-      ..style = PaintingStyle.fill;
+    _reusableFillPaint
+      ..blendMode = BlendMode.srcOver
+      ..color = stroke.color.withValues(alpha: 0.9);
 
     final samples = _resampleByDistance(stroke.points, stroke.width * 2.4);
+    final w = stroke.width;
+    final petalR = w * 0.5;
+    final centerR = w * 0.4;
     for (final p in samples) {
-      for (int k = 0; k < 4; k++) {
-        final angle = (k * 90) * pi / 180;
-        final petalOffset = Offset(
-          p.dx + cos(angle) * stroke.width,
-          p.dy + sin(angle) * stroke.width,
-        );
-        canvas.drawCircle(petalOffset, stroke.width * 0.5, paint);
-      }
-      canvas.drawCircle(p, stroke.width * 0.4, paint);
+      canvas.drawCircle(Offset(p.dx + w, p.dy), petalR, _reusableFillPaint);
+      canvas.drawCircle(Offset(p.dx, p.dy + w), petalR, _reusableFillPaint);
+      canvas.drawCircle(Offset(p.dx - w, p.dy), petalR, _reusableFillPaint);
+      canvas.drawCircle(Offset(p.dx, p.dy - w), petalR, _reusableFillPaint);
+      canvas.drawCircle(p, centerR, _reusableFillPaint);
     }
   }
 
   void _drawPattern7(Canvas canvas, Stroke stroke) {
-    final paint = Paint()
+    _reusableStrokePaint
+      ..blendMode = BlendMode.srcOver
       ..color = stroke.color
       ..strokeWidth = stroke.width * 0.5
-      ..style = PaintingStyle.stroke;
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.butt
+      ..maskFilter = null;
 
+    final w = stroke.width;
     for (final p in stroke.points) {
       canvas.drawLine(
-        Offset(p.dx - stroke.width, p.dy - stroke.width),
-        Offset(p.dx + stroke.width, p.dy + stroke.width),
-        paint,
+        Offset(p.dx - w, p.dy - w),
+        Offset(p.dx + w, p.dy + w),
+        _reusableStrokePaint,
       );
     }
   }
 
   void _drawPattern8(Canvas canvas, Stroke stroke) {
-    final paint1 = Paint()
-      ..color = stroke.color.withValues(alpha: 0.4)
-      ..style = PaintingStyle.fill;
-    final paint2 = Paint()
-      ..color = stroke.color.withValues(alpha: 0.9)
-      ..style = PaintingStyle.fill;
-
+    final w = stroke.width;
+    final innerR = w * 0.6;
+    _reusableFillPaint
+      ..blendMode = BlendMode.srcOver
+      ..color = stroke.color.withValues(alpha: 0.4);
     for (final p in stroke.points) {
-      canvas.drawCircle(p, stroke.width, paint1);
-      canvas.drawCircle(p, stroke.width * 0.6, paint2);
+      canvas.drawCircle(p, w, _reusableFillPaint);
+    }
+    _reusableFillPaint.color = stroke.color.withValues(alpha: 0.9);
+    for (final p in stroke.points) {
+      canvas.drawCircle(p, innerR, _reusableFillPaint);
     }
   }
 

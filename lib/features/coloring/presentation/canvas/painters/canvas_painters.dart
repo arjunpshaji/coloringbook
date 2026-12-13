@@ -53,6 +53,7 @@ class CachedStrokePainter extends CustomPainter {
 
   static final Paint _basePaint = Paint()..filterQuality = FilterQuality.medium;
   static final Paint imagePaint = Paint()..filterQuality = FilterQuality.medium;
+  static final Paint _identityImagePaint = Paint();
   static final Paint _layerPaint = Paint();
 
   void _paintBaseLayer(Canvas canvas) {
@@ -105,7 +106,7 @@ class CachedStrokePainter extends CustomPainter {
     if (img != null) {
       final k = cachedImageScales[shapeId] ?? 1.0;
       if (k == 1.0) {
-        canvas.drawImage(img, imageOrigin, Paint());
+        canvas.drawImage(img, imageOrigin, _identityImagePaint);
       } else {
         canvas.drawImageRect(
           img,
@@ -156,24 +157,25 @@ class FillPainter extends CustomPainter {
     super.repaint,
   }) : assert(fillColor != null || fillColorGetter != null);
 
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _outlinePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..isAntiAlias = true;
+
   Color get _color => fillColorGetter?.call() ?? fillColor!;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final fillPaint = Paint()
-      ..style = PaintingStyle.fill
-      ..color = _color;
-    canvas.drawPath(path, fillPaint);
+    _fillPaint.color = _color;
+    canvas.drawPath(path, _fillPaint);
 
     if (strokeColor != null && strokeWidth > 0) {
-      final outlinePaint = Paint()
-        ..style = PaintingStyle.stroke
+      _outlinePaint
         ..color = strokeColor!
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..isAntiAlias = true;
-      canvas.drawPath(path, outlinePaint);
+        ..strokeWidth = strokeWidth;
+      canvas.drawPath(path, _outlinePaint);
     }
   }
 
@@ -192,25 +194,24 @@ class OutlineOverlayPainter extends CustomPainter {
 
   OutlineOverlayPainter({required this.shapes});
 
+  static final Paint _strokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..isAntiAlias = true;
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+
   @override
   void paint(Canvas canvas, Size size) {
     for (final shape in shapes) {
       if (shape.strokeColor != null && shape.strokeWidth > 0) {
-        final outlinePaint = Paint()
-          ..style = PaintingStyle.stroke
+        _strokePaint
           ..color = shape.strokeColor!
-          ..strokeWidth = shape.strokeWidth
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..isAntiAlias = true;
-        canvas.drawPath(shape.parsedPath, outlinePaint);
+          ..strokeWidth = shape.strokeWidth;
+        canvas.drawPath(shape.parsedPath, _strokePaint);
       } else if (shape.isOutline) {
-        canvas.drawPath(
-          shape.parsedPath,
-          Paint()
-            ..style = PaintingStyle.fill
-            ..color = shape.baseColor,
-        );
+        _fillPaint.color = shape.baseColor;
+        canvas.drawPath(shape.parsedPath, _fillPaint);
       }
     }
   }

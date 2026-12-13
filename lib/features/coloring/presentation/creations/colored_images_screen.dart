@@ -41,13 +41,16 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
   Future<void> _loadArtworks() async {
     setState(() => _isLoading = true);
     final items = await widget.storageRepository.listArtworks();
-    final loadedThumbs = <String, Uint8List>{};
-    for (final item in items) {
-      final bytes = await widget.storageRepository.loadPreviewBytes(item);
-      if (bytes != null) {
-        loadedThumbs[item.id] = bytes;
-      }
-    }
+    final thumbEntries = await Future.wait(
+      items.map((item) async {
+        final bytes = await widget.storageRepository.loadPreviewBytes(item);
+        return bytes == null ? null : MapEntry(item.id, bytes);
+      }),
+    );
+    final loadedThumbs = <String, Uint8List>{
+      for (final entry in thumbEntries)
+        if (entry != null) entry.key: entry.value,
+    };
     if (!mounted) return;
     setState(() {
       _artworks = items;
