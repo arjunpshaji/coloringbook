@@ -27,7 +27,6 @@ const VALID_CHANNEL_ID = /^[CGD][A-Z0-9]{6,}$/;
 const VALID_THREAD_TS = /^\d+\.\d+$/;
 // Only non-authority settings may be loaded from the repository checkout's .env.
 const REPO_ENV_ALLOWLIST = new Set([
-  'SLACK_CHANNEL_ID',
   'AGENT_MODEL',
   'MAX_TRACKED_THREADS',
   'MAX_USER_TEXT_CHARS',

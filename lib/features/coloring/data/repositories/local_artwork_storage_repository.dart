@@ -82,7 +82,12 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
     String raw, {
     required bool throwOnCorrupt,
   }) {
-    if (raw.trim().isEmpty) return [];
+    if (raw.trim().isEmpty) {
+      if (throwOnCorrupt) {
+        throw const FormatException('Artwork index is empty.');
+      }
+      return [];
+    }
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) {
@@ -158,34 +163,62 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
     }
   }
 
-  String _allocateStorageStem({
+  String _fillsKeyForStem(String stem, {bool isWeb = kIsWeb}) =>
+      isWeb ? '$_webBytesPrefix${stem}_fills' : '${stem}_fills.json';
+
+  String? _extractStemFromFillsPath(
+    String fillsPath, {
+    bool isWeb = kIsWeb,
+  }) {
+    if (isWeb) {
+      if (fillsPath.startsWith(_webBytesPrefix) &&
+          fillsPath.endsWith('_fills') &&
+          fillsPath.length > _webBytesPrefix.length + '_fills'.length) {
+        return fillsPath.substring(
+          _webBytesPrefix.length,
+          fillsPath.length - '_fills'.length,
+        );
+      }
+      return null;
+    }
+    final base = p.basename(fillsPath);
+    if (base.endsWith('_fills.json') && base.length > '_fills.json'.length) {
+      return base.substring(0, base.length - '_fills.json'.length);
+    }
+    return null;
+  }
+
+  /// Allocates a collision-free storage stem for [artworkId], matching the
+  /// platform's payload key format (native filenames vs. web preference keys).
+  @visibleForTesting
+  String allocateStorageStem({
     required String artworkId,
     required List<SavedArtwork> existingItems,
     SavedArtwork? existingEntry,
+    bool? isWebOverride,
   }) {
+    final useWeb = isWebOverride ?? kIsWeb;
     if (existingEntry != null) {
-      final existingFillsBase = p.basename(existingEntry.fillsJsonPath);
-      if (existingFillsBase.endsWith('_fills.json') &&
-          existingFillsBase.length > '_fills.json'.length) {
-        final stem = existingFillsBase.substring(
-          0,
-          existingFillsBase.length - '_fills.json'.length,
-        );
-        if (stem == AppConfig.sanitizeIdentifier(stem, fallback: '')) {
-          return stem;
-        }
+      final stem = _extractStemFromFillsPath(
+        existingEntry.fillsJsonPath,
+        isWeb: useWeb,
+      );
+      if (stem != null &&
+          stem == AppConfig.sanitizeIdentifier(stem, fallback: '')) {
+        return stem;
       }
     }
 
     final baseStem = AppConfig.sanitizeIdentifier(artworkId, fallback: 'artwork');
-    final usedPaths = <String>{
+    final usedKeys = <String>{
       for (final item in existingItems)
-        if (item.id != artworkId) item.fillsJsonPath,
+        if (item.id != artworkId)
+          useWeb ? item.fillsJsonPath : p.basename(item.fillsJsonPath),
     };
 
     var candidate = baseStem;
     int suffix = 1;
-    while (usedPaths.any((path) => p.basename(path) == '${candidate}_fills.json')) {
+    while (usedKeys.contains(_fillsKeyForStem(candidate, isWeb: useWeb))) {
       candidate = '${baseStem}_$suffix';
       suffix++;
     }
@@ -229,7 +262,7 @@ class LocalArtworkStorageRepository implements ArtworkStorageRepository {
         }
 
         final existingEntry = items.where((e) => e.id == id).firstOrNull;
-        final stem = _allocateStorageStem(
+        final stem = allocateStorageStem(
           artworkId: id,
           existingItems: items,
           existingEntry: existingEntry,

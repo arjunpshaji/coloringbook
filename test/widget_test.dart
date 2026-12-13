@@ -5,6 +5,7 @@ import 'package:coloring_book_app/features/coloring/domain/repositories/coloring
 import 'package:coloring_book_app/features/coloring/presentation/canvas/models/svg_shape.dart';
 import 'package:coloring_book_app/features/coloring/presentation/canvas/svg_paint_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/canvas/widgets/drawing_tools_and_palette_widget.dart';
+import 'package:coloring_book_app/features/coloring/presentation/creations/colored_images_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/gallery_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -13,9 +14,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _MemoryStorageRepository implements ArtworkStorageRepository {
   final List<SavedArtwork> _items = [];
+  bool throwOnDelete = false;
 
   @override
   Future<void> deleteArtwork(String artworkId) async {
+    if (throwOnDelete) {
+      throw const FormatException('Corrupt index');
+    }
     _items.removeWhere((e) => e.id == artworkId);
   }
 
@@ -261,6 +266,46 @@ void main() {
       await tester.tap(find.byTooltip('Undo'));
       await tester.pump();
       expect(findIconByTooltip('Undo').onPressed, isNull);
+    });
+
+    testWidgets('ColoredImagesScreen shows error message when delete throws', (
+      WidgetTester tester,
+    ) async {
+      final repo = _MemoryStorageRepository()..throwOnDelete = true;
+      await repo.saveArtwork(
+        template: const ColoringTemplate(
+          id: 'penguin',
+          title: 'Penguin Creation',
+          svgSource: 'assets/coloring_pages/penguin.svg',
+        ),
+        drawingJson: {'fillColors': {}},
+        previewPngBytes: Uint8List.fromList([
+          0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+        ]),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ColoredImagesScreen(
+            storageRepository: repo,
+            exportService: _FakeExportService(),
+            shareService: _FakeShareService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Penguin Creation'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete Creation?'), findsOneWidget);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Could not delete this creation.'), findsOneWidget);
+      expect(find.text('Penguin Creation'), findsOneWidget);
     });
   });
 }

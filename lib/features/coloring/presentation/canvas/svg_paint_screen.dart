@@ -188,7 +188,9 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     if (!kIsWeb) {
       try {
         final cached = await _svgCache.getFileFromCache(urlString);
-        if (cached != null && await cached.file.exists()) {
+        if (cached != null &&
+            cached.validTill.isAfter(DateTime.now()) &&
+            await cached.file.exists()) {
           final fileSize = await cached.file.length();
           if (fileSize <= maxBytes) {
             return await cached.file.readAsString();
@@ -206,10 +208,21 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     }
 
     final client = http.Client();
+    final deadline = DateTime.now().add(timeout);
+    var timedOut = false;
+    final deadlineTimer = Timer(timeout, () {
+      timedOut = true;
+      client.close();
+    });
     try {
+      final remainingBeforeHeaders = deadline.difference(DateTime.now());
+      if (remainingBeforeHeaders <= Duration.zero) {
+        throw TimeoutException('Remote SVG request timed out', timeout);
+      }
       final request = http.Request('GET', validUri)
         ..followRedirects = false;
-      final streamed = await client.send(request).timeout(timeout);
+      final streamed =
+          await client.send(request).timeout(remainingBeforeHeaders);
       if (streamed.statusCode != 200) {
         return null;
       }
@@ -220,12 +233,33 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       }
 
       final builder = BytesBuilder(copy: false);
-      await for (final chunk in streamed.stream.timeout(timeout)) {
-        if (builder.length + chunk.length > maxBytes) {
-          debugPrint('Remote SVG stream exceeded $maxBytes byte limit');
-          return null;
+      final remainingForBody = deadline.difference(DateTime.now());
+      if (remainingForBody <= Duration.zero) {
+        throw TimeoutException('Remote SVG response body timed out', timeout);
+      }
+      var sizeExceeded = false;
+      await Future<void>(() async {
+        await for (final chunk in streamed.stream) {
+          if (timedOut) {
+            throw TimeoutException('Remote SVG download timed out', timeout);
+          }
+          if (builder.length + chunk.length > maxBytes) {
+            debugPrint('Remote SVG stream exceeded $maxBytes byte limit');
+            sizeExceeded = true;
+            break;
+          }
+          builder.add(chunk);
         }
-        builder.add(chunk);
+      }).timeout(
+        remainingForBody,
+        onTimeout: () {
+          timedOut = true;
+          client.close();
+          throw TimeoutException('Remote SVG download timed out', timeout);
+        },
+      );
+      if (sizeExceeded) {
+        return null;
       }
 
       final bytes = builder.takeBytes();
@@ -238,6 +272,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       }
       return utf8.decode(bytes);
     } finally {
+      deadlineTimer.cancel();
       client.close();
     }
   }
