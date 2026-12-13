@@ -32,16 +32,6 @@ const execFileAsync = promisify(execFile);
 const SLACK_APP_TOKEN = process.env.SLACK_APP_TOKEN;
 const SLACK_BOT_TOKEN = process.env.SLACK_BOT_TOKEN;
 const SLACK_CHANNEL_ID = process.env.SLACK_CHANNEL_ID || 'C0CRWG0H1HA';
-const rawAllowedUsers =
-  process.env.ALLOWED_USER_IDS?.trim() ||
-  process.env.ALLOWED_USER_ID?.trim() ||
-  '';
-const ALLOWED_USER_IDS = new Set(
-  rawAllowedUsers
-    .split(',')
-    .map((id) => id.trim())
-    .filter(Boolean),
-);
 const REPO_PATH = process.env.REPO_PATH || '/Users/arjun/coloring_book_app';
 const AGENTAPI_BIN =
   process.env.AGENTAPI_BIN || '/Users/arjun/.gemini/antigravity/bin/agentapi';
@@ -55,6 +45,37 @@ const THREADS_FILE = path.join(STATE_DIR, 'threads.json');
 const VALID_THREAD_TS = /^\d+\.\d+$/;
 const VALID_USER_ID = /^[UW][A-Z0-9]{6,}$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseUserAllowlist(raw) {
+  if (typeof raw !== 'string') return { configured: false, ids: new Set() };
+  const trimmed = raw.trim();
+  if (!trimmed) return { configured: false, ids: new Set() };
+  const ids = new Set(
+    trimmed
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => VALID_USER_ID.test(id)),
+  );
+  return { configured: true, ids };
+}
+
+const pluralAllowlist = parseUserAllowlist(process.env.ALLOWED_USER_IDS);
+const legacyAllowlist = parseUserAllowlist(process.env.ALLOWED_USER_ID);
+if (pluralAllowlist.configured && pluralAllowlist.ids.size === 0) {
+  console.error(
+    'Invalid ALLOWED_USER_IDS: non-empty value contains no valid Slack user IDs.',
+  );
+  process.exit(1);
+}
+if (!pluralAllowlist.configured && legacyAllowlist.configured && legacyAllowlist.ids.size === 0) {
+  console.error(
+    'Invalid ALLOWED_USER_ID: non-empty value is not a valid Slack user ID.',
+  );
+  process.exit(1);
+}
+const ALLOWED_USER_IDS = pluralAllowlist.configured
+  ? pluralAllowlist.ids
+  : legacyAllowlist.ids;
 
 function clampInt(raw, fallback, minVal, maxVal) {
   const parsed = Number.parseInt(raw || '', 10);

@@ -127,10 +127,14 @@ const isMain =
 if (isMain) {
   loadLocalEnvFile();
   const token = process.env.SLACK_BOT_TOKEN;
-  const { channel = process.env.SLACK_CHANNEL_ID || 'C0CRWG0H1HA', thread, text } = parseArgs(process.argv);
+  const { channel = process.env.SLACK_CHANNEL_ID, thread, text } = parseArgs(process.argv);
 
   if (!token) {
     console.error('Missing SLACK_BOT_TOKEN environment variable.');
+    process.exit(1);
+  }
+  if (!channel) {
+    console.error('Missing --channel argument or trusted SLACK_CHANNEL_ID.');
     process.exit(1);
   }
   if (!text) {

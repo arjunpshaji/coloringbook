@@ -87,6 +87,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
   final Map<String, Color> _fillColors = {};
   final Map<String, Color> _baseColors = {};
+  final Map<String, Color> _initialSavedFills = {};
 
   Color _brushColor = const Color(0xFF1E88E5);
   double _brushWidth = 16.0;
@@ -202,15 +203,30 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       }
     }
 
-    if (!await NetworkGuard.isPublicDestination(validUri.host)) {
+    final deadline = DateTime.now().add(timeout);
+    final dnsTimeout = deadline.difference(DateTime.now());
+    if (dnsTimeout <= Duration.zero) {
+      throw TimeoutException('Remote SVG request timed out', timeout);
+    }
+    final isPublic = await NetworkGuard.isPublicDestination(validUri.host)
+        .timeout(
+      dnsTimeout,
+      onTimeout: () =>
+          throw TimeoutException('Remote SVG DNS lookup timed out', timeout),
+    );
+    if (!isPublic) {
       debugPrint('Blocked remote SVG resolving to non-public IP: ${validUri.host}');
       return null;
     }
 
+    final remainingBeforeHttp = deadline.difference(DateTime.now());
+    if (remainingBeforeHttp <= Duration.zero) {
+      throw TimeoutException('Remote SVG request timed out', timeout);
+    }
+
     final client = http.Client();
-    final deadline = DateTime.now().add(timeout);
     var timedOut = false;
-    final deadlineTimer = Timer(timeout, () {
+    final deadlineTimer = Timer(remainingBeforeHttp, () {
       timedOut = true;
       client.close();
     });
@@ -405,9 +421,12 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           _strokesByShape[entry.key] = entry.value;
         }
         _cachedPictures.clear();
+        _initialSavedFills.clear();
         if (fillColorsData != null) {
           fillColorsData.forEach((shapeId, colorValue) {
-            _fillColors[shapeId] = Color(colorValue as int);
+            final color = Color(colorValue as int);
+            _fillColors[shapeId] = color;
+            _initialSavedFills[shapeId] = color;
           });
         }
       });
@@ -841,8 +860,10 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
   bool _hasAnyFillChange() {
     for (final entry in _fillColors.entries) {
-      final base = _baseColors[entry.key] ?? const Color(0xFFFFFFFF);
-      if (entry.value != base) return true;
+      final initial = _initialSavedFills[entry.key] ??
+          _baseColors[entry.key] ??
+          const Color(0xFFFFFFFF);
+      if (entry.value != initial) return true;
     }
     return false;
   }
@@ -1214,6 +1235,14 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       if (!mounted) return;
       _activeSavedArtwork = saved;
       _hasBeenReset = false;
+      _initialSavedFills
+        ..clear()
+        ..addEntries(
+          _fillColors.entries.where((e) {
+            final base = _baseColors[e.key] ?? const Color(0xFFFFFFFF);
+            return e.value != base;
+          }),
+        );
       setState(() => _isSavingArtwork = false);
 
       ColoringSnackbar.show(

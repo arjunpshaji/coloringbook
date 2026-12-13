@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _MemoryStorageRepository implements ArtworkStorageRepository {
   final List<SavedArtwork> _items = [];
+  final Map<String, Map<String, dynamic>> _drawings = {};
   bool throwOnDelete = false;
 
   @override
@@ -33,7 +34,7 @@ class _MemoryStorageRepository implements ArtworkStorageRepository {
 
   @override
   Future<Map<String, dynamic>?> loadDrawingJson(SavedArtwork artwork) async =>
-      null;
+      _drawings[artwork.id];
 
   @override
   Future<Uint8List?> loadPreviewBytes(SavedArtwork artwork) async => null;
@@ -59,6 +60,7 @@ class _MemoryStorageRepository implements ArtworkStorageRepository {
       previewPngPath: 'mem_preview',
       updatedAt: DateTime.now(),
     );
+    _drawings[saved.id] = drawingJson;
     _items.insert(0, saved);
     return saved;
   }
@@ -306,6 +308,85 @@ void main() {
 
       expect(find.text('Could not delete this creation.'), findsOneWidget);
       expect(find.text('Penguin Creation'), findsOneWidget);
+    });
+
+    testWidgets('allows saving after removing the last saved fill on existing artwork',
+        (tester) async {
+      SvgPaintScreen.debugSvgFetcher = (_) async => '''
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+          <path id="square" fill="#FFFFFF" stroke="#000000" stroke-width="2" d="M10,10 L190,10 L190,190 L10,190 Z"/>
+        </svg>
+      ''';
+      addTearDown(() => SvgPaintScreen.debugSvgFetcher = null);
+
+      final repo = _MemoryStorageRepository();
+      final saved = await repo.saveArtwork(
+        template: const ColoringTemplate(
+          id: 'test_square',
+          title: 'Test Square',
+          svgSource: 'test.svg',
+        ),
+        drawingJson: {
+          'strokes': <String, dynamic>{},
+          'fillColors': {'square': 0xFFE53935},
+        },
+        previewPngBytes: Uint8List.fromList([1]),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SvgPaintScreen(
+            template: const ColoringTemplate(
+              id: 'test_square',
+              title: 'Test Square',
+              svgSource: 'test.svg',
+            ),
+            existingArtwork: saved,
+            storageRepository: repo,
+            exportService: _FakeExportService(),
+            shareService: _FakeShareService(),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      for (int i = 0; i < 40; i++) {
+        if (find.text('Loading illustration...').evaluate().isEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+      }
+      await tester.pump();
+
+      IconButton findIconByTooltip(String tooltip) {
+        final tooltipFinder = find.byTooltip(tooltip);
+        final ancestor = find.ancestor(
+          of: tooltipFinder,
+          matching: find.byType(IconButton),
+        );
+        if (ancestor.evaluate().isNotEmpty) {
+          return tester.widget<IconButton>(ancestor.first);
+        }
+        return tester.widget<IconButton>(
+          find.descendant(
+            of: tooltipFinder,
+            matching: find.byType(IconButton),
+          ).first,
+        );
+      }
+
+      expect(findIconByTooltip('Save').onPressed, isNull);
+
+      // Select Eraser, then Fill, and tap the region to restore base white.
+      await tester.tap(find.text('Eraser'));
+      await tester.pump();
+      await tester.tap(find.text('Fill'));
+      await tester.pump();
+      await tester.tapAt(tester.getCenter(find.byType(InteractiveViewer)));
+      await tester.pump();
+
+      expect(findIconByTooltip('Save').onPressed, isNotNull);
     });
   });
 }
