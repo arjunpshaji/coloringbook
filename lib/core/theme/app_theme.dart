@@ -16,13 +16,14 @@ class AppTheme {
       surface: AppColors.surfaceLight,
       error: AppColors.toolRed,
     ),
-    scaffoldBackgroundColor: AppColors.white,
+    scaffoldBackgroundColor: AppColors.backgroundLight,
+    dividerColor: AppColors.dividerLight,
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
-      iconTheme: IconThemeData(color: AppColors.textGrey),
+      iconTheme: IconThemeData(color: AppColors.textHighEmphasisLight),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(

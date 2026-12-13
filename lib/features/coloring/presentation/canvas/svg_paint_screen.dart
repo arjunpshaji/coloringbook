@@ -62,6 +62,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   Rect _combinedBounds = Rect.zero;
   SvgShape? _selectedShape;
   bool _loadingImage = true;
+  bool _loadFailed = false;
   bool _isSavingArtwork = false;
   bool _hasBeenReset = false;
   bool _hasVisibleContent = false;
@@ -158,12 +159,21 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   }
 
   Future<void> _initializeCanvas() async {
-    await _loadSvgShapes();
-    if (_activeSavedArtwork != null && mounted) {
+    if (mounted && (_loadFailed || !_loadingImage)) {
+      setState(() {
+        _loadingImage = true;
+        _loadFailed = false;
+      });
+    }
+    final loaded = await _loadSvgShapes();
+    if (loaded && _activeSavedArtwork != null && mounted) {
       await _loadSavedDrawing(_activeSavedArtwork!);
     }
     if (mounted) {
-      setState(() => _loadingImage = false);
+      setState(() {
+        _loadingImage = false;
+        _loadFailed = !loaded;
+      });
     }
   }
 
@@ -293,10 +303,10 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     }
   }
 
-  Future<void> _loadSvgShapes() async {
+  Future<bool> _loadSvgShapes() async {
     try {
       final svgSource = await _fetchSvgSource();
-      if (svgSource == null || !mounted) return;
+      if (svgSource == null || !mounted) return false;
 
       final rawShapes = await compute(
         parseSvgIsolateWithLimits,
@@ -314,7 +324,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       for (final raw in rawShapes) {
         if (slice.elapsedMilliseconds > 8) {
           await Future<void>.delayed(Duration.zero);
-          if (!mounted) return;
+          if (!mounted) return false;
           slice.reset();
         }
         final Path parsedPath;
@@ -364,11 +374,12 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
       _blankCanvasRgba = null;
 
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _shapes = shapes;
         _combinedBounds = combinedBounds ?? Rect.zero;
       });
+      return true;
     } catch (e) {
       debugPrint('Error loading SVG: $e');
       if (mounted) {
@@ -378,6 +389,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           type: ColoringSnackbarType.error,
         );
       }
+      return false;
     }
   }
 
@@ -1152,8 +1164,14 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     }
   }
 
-  void _zoomIn() => _zoomBy(0.2);
-  void _zoomOut() => _zoomBy(-0.2);
+  void _zoomIn() => _zoomBy(0.25);
+  void _zoomOut() => _zoomBy(-0.25);
+
+  void _resetZoom() {
+    HapticFeedback.selectionClick();
+    _transformationController.value = Matrix4.identity();
+    _refreshHeader();
+  }
 
   void _zoomBy(double step) {
     final current = _transformationController.value;
@@ -1369,7 +1387,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                 bottom: 16,
                 right: 20,
                 child: Opacity(
-                  opacity: 0.6,
+                  opacity: 0.85,
                   child: Text(
                     AppConfig.watermarkText,
                     style: TextStyle(
@@ -1539,9 +1557,9 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dockSurface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => OrientationBuilder(
         builder: (ctx, orientation) {
@@ -1549,28 +1567,32 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           return Padding(
             padding: EdgeInsets.fromLTRB(
               20,
-              16,
+              14,
               20,
-              MediaQuery.of(ctx).padding.bottom + 28,
+              MediaQuery.of(ctx).padding.bottom + 24,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 50,
-                  height: 5,
+                  width: 44,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(3),
+                    color: AppColors.dockBorder,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
                 const SizedBox(height: 14),
-                const Text(
-                  'Select Pattern',
-                  style: TextStyle(
-                    fontFamily: 'Fredoka',
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
+                Semantics(
+                  header: true,
+                  child: const Text(
+                    'Select Pattern',
+                    style: TextStyle(
+                      fontFamily: 'Fredoka',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textHighEmphasisLight,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -1586,28 +1608,42 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                   itemCount: AppAssets.patternIcons.length,
                   itemBuilder: (_, index) {
                     final isSelected = _selectedPattern == index;
-                    return GestureDetector(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        Navigator.pop(ctx);
-                        onPatternSelected(index);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected
-                                ? AppColors.primary
-                                : Colors.grey.shade300,
-                            width: 2,
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: SvgPicture.asset(
-                            AppAssets.patternIcons[index],
-                            fit: BoxFit.cover,
+                    return Semantics(
+                      button: true,
+                      selected: isSelected,
+                      label: 'Pattern ${index + 1}',
+                      excludeSemantics: true,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            Navigator.pop(ctx);
+                            onPatternSelected(index);
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primaryLight
+                                  : AppColors.controlSurface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : AppColors.controlBorderStrong,
+                                width: isSelected ? 2 : 1,
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SvgPicture.asset(
+                                AppAssets.patternIcons[index],
+                                fit: BoxFit.cover,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -1717,7 +1753,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           },
           child: Container(
             decoration: const BoxDecoration(
-              gradient: AppColors.screenGradient,
+              gradient: AppColors.canvasDeskGradient,
             ),
             child: OrientationBuilder(
               builder: (context, orientation) {
@@ -1725,103 +1761,141 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
                 return Scaffold(
                   backgroundColor: Colors.transparent,
-                  body: SafeArea(
-                    child: Stack(
-                      children: [
-                        Column(
+                  body: Stack(
+                    children: [
+                      const Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: _StudioDotGridPainter(),
+                          ),
+                        ),
+                      ),
+                      SafeArea(
+                        child: Stack(
                           children: [
-                            ValueListenableBuilder<int>(
-                              valueListenable: _headerVersion,
-                              builder: (context, _, _) => AbsorbPointer(
-                                absorbing: _isSavingArtwork,
-                                child: _buildHeader(isTablet: isTablet),
+                            ExcludeFocus(
+                              excluding: _loadingImage || _isSavingArtwork,
+                              child: BlockSemantics(
+                                blocking: _loadingImage || _isSavingArtwork,
+                                child: Column(
+                                  children: [
+                                    ValueListenableBuilder<int>(
+                                      valueListenable: _headerVersion,
+                                      builder: (context, _, _) => AbsorbPointer(
+                                        absorbing: _isSavingArtwork,
+                                        child: _buildHeader(isTablet: isTablet),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: isLandscape
+                                          ? Row(
+                                              children: [
+                                                AbsorbPointer(
+                                                  absorbing: _isSavingArtwork,
+                                                  child: LandscapeToolRail(
+                                                    selectedTool: _selectedTool,
+                                                    isDesktop: isDesktop,
+                                                    selectedColor: _brushColor,
+                                                    brushWidth: _brushWidth,
+                                                    selectedPatternIndex:
+                                                        _selectedPattern,
+                                                    onToolSelected:
+                                                        _onToolSelected,
+                                                    onWidthAdjustment: () =>
+                                                        _showBrushSizePicker(
+                                                      context,
+                                                      sizingInformation,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: _buildCanvasViewport(),
+                                                ),
+                                                AbsorbPointer(
+                                                  absorbing: _isSavingArtwork,
+                                                  child: LandscapeColorRail(
+                                                    selectedTool: _selectedTool,
+                                                    selectedColor: _brushColor,
+                                                    onColorSelected: (color) =>
+                                                        setState(
+                                                      () => _brushColor = color,
+                                                    ),
+                                                    onToolSelected:
+                                                        _onToolSelected,
+                                                  ),
+                                                ),
+                                              ],
+                                            )
+                                          : Column(
+                                              children: [
+                                                Expanded(
+                                                  child: _buildCanvasViewport(),
+                                                ),
+                                                AbsorbPointer(
+                                                  absorbing: _isSavingArtwork,
+                                                  child:
+                                                      DrawingToolsAndPaletteWidget(
+                                                    selectedTool: _selectedTool,
+                                                    selectedColor: _brushColor,
+                                                    isDesktop: isDesktop,
+                                                    brushWidth: _brushWidth,
+                                                    selectedPatternIndex:
+                                                        _selectedPattern,
+                                                    onToolSelected:
+                                                        _onToolSelected,
+                                                    onColorSelected: (color) =>
+                                                        setState(
+                                                      () => _brushColor = color,
+                                                    ),
+                                                    onWidthAdjustment: () =>
+                                                        _showBrushSizePicker(
+                                                      context,
+                                                      sizingInformation,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                            Expanded(
-                              child: isLandscape
-                                  ? Row(
+                            if (_loadingImage)
+                              Semantics(
+                                container: true,
+                                liveRegion: true,
+                                label: 'Loading illustration',
+                                child: Container(
+                                  color: AppColors.canvasDeskBottom
+                                      .withValues(alpha: 0.88),
+                                  child: const Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        AbsorbPointer(
-                                          absorbing: _isSavingArtwork,
-                                          child: LandscapeToolRail(
-                                            selectedTool: _selectedTool,
-                                            isDesktop: isDesktop,
-                                            onToolSelected: _onToolSelected,
-                                            onWidthAdjustment: () =>
-                                                _showBrushSizePicker(
-                                              context,
-                                              sizingInformation,
-                                            ),
+                                        CircularProgressIndicator(
+                                          color: AppColors.primary,
+                                        ),
+                                        SizedBox(height: 12),
+                                        Text(
+                                          'Loading illustration...',
+                                          style: TextStyle(
+                                            fontFamily: 'Fredoka',
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w500,
+                                            color:
+                                                AppColors.textHighEmphasisLight,
                                           ),
                                         ),
-                                        Expanded(child: _buildCanvasViewport()),
-                                        AbsorbPointer(
-                                          absorbing: _isSavingArtwork,
-                                          child: LandscapeColorRail(
-                                            selectedTool: _selectedTool,
-                                            selectedColor: _brushColor,
-                                            onColorSelected: (color) =>
-                                                setState(
-                                              () => _brushColor = color,
-                                            ),
-                                            onToolSelected: _onToolSelected,
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : Column(
-                                      children: [
-                                        Expanded(child: _buildCanvasViewport()),
-                                        AbsorbPointer(
-                                          absorbing: _isSavingArtwork,
-                                          child: DrawingToolsAndPaletteWidget(
-                                            selectedTool: _selectedTool,
-                                            selectedColor: _brushColor,
-                                            isDesktop: isDesktop,
-                                            onToolSelected: _onToolSelected,
-                                            onColorSelected: (color) =>
-                                                setState(
-                                              () => _brushColor = color,
-                                            ),
-                                            onWidthAdjustment: () =>
-                                                _showBrushSizePicker(
-                                              context,
-                                              sizingInformation,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
                                       ],
                                     ),
-                            ),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
-                        if (_loadingImage)
-                          Container(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            child: const Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CircularProgressIndicator(
-                                    color: AppColors.primary,
-                                  ),
-                                  SizedBox(height: 12),
-                                  Text(
-                                    'Loading illustration...',
-                                    style: TextStyle(
-                                      fontFamily: 'Fredoka',
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.textHighEmphasisLight,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 );
               },
@@ -1833,149 +1907,273 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   }
 
   Widget _buildHeader({required bool isTablet}) {
-    final double iconSize = isTablet ? 36.0 : 28.0;
+    final double iconSize = isTablet ? 24.0 : 21.0;
     final bool saveDisabled = _isSavingArtwork || !_canSaveArtwork;
     final currentScale = _transformationController.value.getMaxScaleOnAxis();
+    final zoomPercent = (currentScale * 100).round();
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          IconButton(
-            tooltip: 'Back',
-            onPressed: _isSavingArtwork
-                ? null
-                : () async {
-                    HapticFeedback.lightImpact();
-                    if (!_canSaveArtwork) {
-                      Navigator.pop(context);
-                    } else {
-                      final exit = await _showExitDialog();
-                      if (exit && mounted) {
+          _StudioIconSurface(
+            child: IconButton(
+              tooltip: 'Back',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              padding: EdgeInsets.zero,
+              onPressed: _isSavingArtwork
+                  ? null
+                  : () async {
+                      HapticFeedback.lightImpact();
+                      if (!_canSaveArtwork) {
                         Navigator.pop(context);
+                      } else {
+                        final exit = await _showExitDialog();
+                        if (exit && mounted) {
+                          Navigator.pop(context);
+                        }
                       }
-                    }
-                  },
-            icon: Icon(
-              Icons.arrow_back_rounded,
-              color: AppColors.textGrey,
-              size: iconSize,
-            ),
-          ),
-          IconButton(
-            tooltip: _panMode ? 'Switch to Draw' : 'Pan Canvas',
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              setState(() => _panMode = !_panMode);
-            },
-            icon: Icon(
-              _panMode ? Icons.pan_tool_rounded : Icons.pan_tool_outlined,
-              size: iconSize - 2,
-              color: _panMode
-                  ? AppColors.primary
-                  : AppColors.textGrey.withValues(alpha: 0.55),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Zoom Out',
-            onPressed: currentScale <= 1.0 ? null : _zoomOut,
-            icon: SvgPicture.asset(
-              AppAssets.zoomOutIcon,
-              width: iconSize,
-              height: iconSize,
-              colorFilter: ColorFilter.mode(
-                currentScale <= 1.0 ? Colors.grey.shade400 : AppColors.primary,
-                BlendMode.srcIn,
+                    },
+              icon: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHighEmphasisLight,
+                size: iconSize - 2,
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Zoom In',
-            onPressed: currentScale >= _kMaxZoom ? null : _zoomIn,
-            icon: SvgPicture.asset(
-              AppAssets.zoomInIcon,
-              width: iconSize,
-              height: iconSize,
-              colorFilter: ColorFilter.mode(
-                currentScale >= _kMaxZoom
-                    ? Colors.grey.shade400
-                    : AppColors.primary,
-                BlendMode.srcIn,
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Undo',
-            onPressed: _undoStack.isEmpty
-                ? null
-                : () {
-                    HapticFeedback.lightImpact();
-                    _undo();
-                  },
-            icon: SvgPicture.asset(
-              AppAssets.undoIcon,
-              width: iconSize,
-              height: iconSize,
-              colorFilter: ColorFilter.mode(
-                _undoStack.isNotEmpty
-                    ? AppColors.primaryVariantLight
-                    : AppColors.neutralGray.withValues(alpha: 0.3),
-                BlendMode.srcIn,
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Redo',
-            onPressed: _redoStack.isEmpty
-                ? null
-                : () {
-                    HapticFeedback.lightImpact();
-                    _redo();
-                  },
-            icon: Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.rotationY(math.pi),
-              child: SvgPicture.asset(
-                AppAssets.undoIcon,
-                width: iconSize,
-                height: iconSize,
-                colorFilter: ColorFilter.mode(
-                  _redoStack.isNotEmpty
-                      ? AppColors.primaryVariantLight
-                      : AppColors.neutralGray.withValues(alpha: 0.3),
-                  BlendMode.srcIn,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Center(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.dockSurface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: AppColors.dockBorder),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.onPrimaryLight.withValues(alpha: 0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Semantics(
+                        toggled: _panMode,
+                        child: IconButton(
+                          tooltip: _panMode ? 'Switch to Draw' : 'Pan Canvas',
+                          constraints:
+                              const BoxConstraints(minWidth: 48, minHeight: 48),
+                          padding: EdgeInsets.zero,
+                          style: IconButton.styleFrom(
+                            backgroundColor: _panMode
+                                ? AppColors.primaryLight
+                                : Colors.transparent,
+                          ),
+                          onPressed: () {
+                            HapticFeedback.lightImpact();
+                            setState(() => _panMode = !_panMode);
+                          },
+                          icon: Icon(
+                            _panMode
+                                ? Icons.pan_tool_rounded
+                                : Icons.pan_tool_outlined,
+                            size: iconSize - 1,
+                            color: _panMode
+                                ? AppColors.primary
+                                : AppColors.textGrey,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Zoom Out',
+                        constraints:
+                            const BoxConstraints(minWidth: 48, minHeight: 48),
+                        padding: EdgeInsets.zero,
+                        onPressed: currentScale <= 1.0 ? null : _zoomOut,
+                        icon: Icon(
+                          Icons.zoom_out_rounded,
+                          size: iconSize,
+                          color: currentScale <= 1.0
+                              ? AppColors.neutralGray.withValues(alpha: 0.35)
+                              : AppColors.textHighEmphasisLight,
+                        ),
+                      ),
+                      if (currentScale > 1.01)
+                        Semantics(
+                          button: true,
+                          label: 'Reset zoom from $zoomPercent percent',
+                          excludeSemantics: true,
+                          child: Tooltip(
+                            message: 'Reset Zoom',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: _resetZoom,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    child: Text(
+                                      '$zoomPercent%',
+                                      style: const TextStyle(
+                                        fontFamily: 'Fredoka',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else if (isTablet)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            '$zoomPercent%',
+                            style: const TextStyle(
+                              fontFamily: 'Fredoka',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textMediumEmphasisLight,
+                            ),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: 'Zoom In',
+                        constraints:
+                            const BoxConstraints(minWidth: 48, minHeight: 48),
+                        padding: EdgeInsets.zero,
+                        onPressed: currentScale >= _kMaxZoom ? null : _zoomIn,
+                        icon: Icon(
+                          Icons.zoom_in_rounded,
+                          size: iconSize,
+                          color: currentScale >= _kMaxZoom
+                              ? AppColors.neutralGray.withValues(alpha: 0.35)
+                              : AppColors.textHighEmphasisLight,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 20,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        color: AppColors.dockBorder,
+                      ),
+                      IconButton(
+                        tooltip: 'Undo',
+                        constraints:
+                            const BoxConstraints(minWidth: 48, minHeight: 48),
+                        padding: EdgeInsets.zero,
+                        onPressed: _undoStack.isEmpty
+                            ? null
+                            : () {
+                                HapticFeedback.lightImpact();
+                                _undo();
+                              },
+                        icon: Icon(
+                          Icons.undo_rounded,
+                          size: iconSize,
+                          color: _undoStack.isNotEmpty
+                              ? AppColors.textHighEmphasisLight
+                              : AppColors.neutralGray.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Redo',
+                        constraints:
+                            const BoxConstraints(minWidth: 48, minHeight: 48),
+                        padding: EdgeInsets.zero,
+                        onPressed: _redoStack.isEmpty
+                            ? null
+                            : () {
+                                HapticFeedback.lightImpact();
+                                _redo();
+                              },
+                        icon: Icon(
+                          Icons.redo_rounded,
+                          size: iconSize,
+                          color: _redoStack.isNotEmpty
+                              ? AppColors.textHighEmphasisLight
+                              : AppColors.neutralGray.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Reset',
+                        constraints:
+                            const BoxConstraints(minWidth: 48, minHeight: 48),
+                        padding: EdgeInsets.zero,
+                        onPressed: () async {
+                          HapticFeedback.lightImpact();
+                          final confirm = await _showResetWarningDialog();
+                          if (confirm) _reset();
+                        },
+                        icon: Icon(
+                          Icons.restart_alt_rounded,
+                          size: iconSize,
+                          color: AppColors.textGrey,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Reset',
-            onPressed: () async {
-              HapticFeedback.lightImpact();
-              final confirm = await _showResetWarningDialog();
-              if (confirm) _reset();
-            },
-            icon: SvgPicture.asset(
-              AppAssets.resetIcon,
-              width: iconSize,
-              height: iconSize,
-              colorFilter: const ColorFilter.mode(
-                AppColors.primaryVariantLight,
-                BlendMode.srcIn,
+          const SizedBox(width: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: saveDisabled
+                  ? AppColors.dockSurface
+                  : AppColors.primary,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: saveDisabled ? AppColors.dockBorder : AppColors.primary,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: (saveDisabled
+                          ? AppColors.onPrimaryLight
+                          : AppColors.primary)
+                      .withValues(alpha: saveDisabled ? 0.06 : 0.28),
+                  blurRadius: 12,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
-          ),
-          IconButton(
-            tooltip: 'Save',
-            onPressed: saveDisabled ? null : () => _saveArtwork(),
-            icon: Opacity(
-              opacity: saveDisabled ? 0.35 : 1.0,
-              child: SvgPicture.asset(
-                AppAssets.saveIcon,
-                width: iconSize,
-                height: iconSize,
-              ),
+            child: IconButton(
+              tooltip: 'Save',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              padding: EdgeInsets.zero,
+              onPressed: saveDisabled ? null : () => _saveArtwork(),
+              icon: _isSavingArtwork
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: AppColors.primary,
+                      ),
+                    )
+                  : Icon(
+                      Icons.save_alt_rounded,
+                      size: iconSize,
+                      color: saveDisabled
+                          ? AppColors.neutralGray.withValues(alpha: 0.4)
+                          : AppColors.white,
+                    ),
             ),
           ),
         ],
@@ -1984,149 +2182,313 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   }
 
   Widget _buildCanvasViewport() {
-    return AbsorbPointer(
-      absorbing: _isSavingArtwork,
-      child: Listener(
-        key: _viewportKey,
-        onPointerDown: (event) {
-          _totalActivePointers.value++;
-          if (_pendingFillPointer != null &&
-              _pendingFillPointer != event.pointer) {
-            _clearPendingFill();
-          }
-        },
-        onPointerUp: (_) {
-          _totalActivePointers.value =
-              (_totalActivePointers.value - 1).clamp(0, 999);
-        },
-        onPointerCancel: (_) {
-          _totalActivePointers.value =
-              (_totalActivePointers.value - 1).clamp(0, 999);
-        },
-        child: ValueListenableBuilder<int>(
-          valueListenable: _totalActivePointers,
-          builder: (_, pointerCount, canvasChild) => InteractiveViewer(
-            transformationController: _transformationController,
-            maxScale: _kMaxZoom,
-            minScale: 0.5,
-            panEnabled: _panMode || pointerCount > 1,
-            scaleEnabled: true,
-            onInteractionEnd: (_) => _refreshHeader(),
-            child: canvasChild!,
+    if (_loadFailed && !_loadingImage) {
+      return Center(
+        child: Container(
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: AppColors.dockSurface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.dockBorder),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.onPrimaryLight.withValues(alpha: 0.08),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-          child: MouseRegion(
-            cursor: _panMode
-                ? SystemMouseCursors.grab
-                : _selectedTool == 'bucket_fill'
-                    ? SystemMouseCursors.click
-                    : SystemMouseCursors.basic,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final double squareSide =
-                    (math.min(constraints.maxWidth, constraints.maxHeight) - 24)
-                        .clamp(0.0, double.infinity);
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.broken_image_outlined,
+                size: 40,
+                color: AppColors.textMediumEmphasisLight,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Could not load this coloring page',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Fredoka',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textHighEmphasisLight,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                onPressed: _initializeCanvas,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
-                final bounds = _combinedBounds;
-                final double contentW = bounds.width == 0 ? 1.0 : bounds.width;
-                final double contentH =
-                    bounds.height == 0 ? 1.0 : bounds.height;
+    return Stack(
+      children: [
+        Semantics(
+          container: true,
+          label: '${widget.template.title} coloring canvas',
+          child: AbsorbPointer(
+            absorbing: _isSavingArtwork,
+            child: Listener(
+              key: _viewportKey,
+            onPointerDown: (event) {
+              _totalActivePointers.value++;
+              if (_pendingFillPointer != null &&
+                  _pendingFillPointer != event.pointer) {
+                _clearPendingFill();
+              }
+            },
+            onPointerUp: (_) {
+              _totalActivePointers.value =
+                  (_totalActivePointers.value - 1).clamp(0, 999);
+            },
+            onPointerCancel: (_) {
+              _totalActivePointers.value =
+                  (_totalActivePointers.value - 1).clamp(0, 999);
+            },
+            child: ValueListenableBuilder<int>(
+              valueListenable: _totalActivePointers,
+              builder: (_, pointerCount, canvasChild) => InteractiveViewer(
+                transformationController: _transformationController,
+                maxScale: _kMaxZoom,
+                minScale: 0.5,
+                panEnabled: _panMode || pointerCount > 1,
+                scaleEnabled: true,
+                onInteractionEnd: (_) => _refreshHeader(),
+                child: canvasChild!,
+              ),
+              child: MouseRegion(
+                cursor: _panMode
+                    ? SystemMouseCursors.grab
+                    : _selectedTool == 'bucket_fill'
+                        ? SystemMouseCursors.click
+                        : SystemMouseCursors.basic,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final double squareSide =
+                        (math.min(constraints.maxWidth, constraints.maxHeight) -
+                                20)
+                            .clamp(0.0, double.infinity);
 
-                final scaleX = squareSide / contentW;
-                final scaleY = squareSide / contentH;
-                double scale = math.min(scaleX, scaleY) - 0.05;
-                if (scale <= 0) scale = 0.01;
+                    final bounds = _combinedBounds;
+                    final double contentW =
+                        bounds.width == 0 ? 1.0 : bounds.width;
+                    final double contentH =
+                        bounds.height == 0 ? 1.0 : bounds.height;
 
-                if (scale > 0) {
-                  _bakeScale =
-                      2 * scale * MediaQuery.devicePixelRatioOf(context);
-                }
+                    final scaleX = squareSide / contentW;
+                    final scaleY = squareSide / contentH;
+                    double scale = math.min(scaleX, scaleY) - 0.05;
+                    if (scale <= 0) scale = 0.01;
 
-                final scaledW = contentW * scale;
-                final scaledH = contentH * scale;
-                final dx = (squareSide - scaledW) / 2 - (bounds.left * scale);
-                final dy = (squareSide - scaledH) / 2 - (bounds.top * scale);
+                    if (scale > 0) {
+                      _bakeScale =
+                          2 * scale * MediaQuery.devicePixelRatioOf(context);
+                    }
 
-                return Center(
-                  child: Container(
-                    width: squareSide,
-                    height: squareSide,
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      border: Border.all(color: AppColors.primary, width: 0.5),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
+                    final scaledW = contentW * scale;
+                    final scaledH = contentH * scale;
+                    final dx = (squareSide - scaledW) / 2 - (bounds.left * scale);
+                    final dy = (squareSide - scaledH) / 2 - (bounds.top * scale);
+
+                    return Center(
+                      child: Container(
+                        width: squareSide,
+                        height: squareSide,
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: AppColors.dockBorder,
+                            width: 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.onPrimaryLight
+                                  .withValues(alpha: 0.09),
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
+                            ),
+                            BoxShadow(
+                              color: AppColors.onPrimaryLight
+                                  .withValues(alpha: 0.04),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    child: Listener(
-                      onPointerDown: (_) {
-                        if (_panMode) return;
-                        _activePointers++;
-                        if (_activePointers > 1) {
-                          _cancelCurrentStroke();
-                        }
-                      },
-                      onPointerUp: (_) => _handleCanvasPointerEnd(),
-                      onPointerCancel: (_) => _handleCanvasPointerEnd(),
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topLeft,
-                          maxWidth: double.infinity,
-                          maxHeight: double.infinity,
-                          child: Transform(
-                            transform: Matrix4.identity()
-                              ..translateByDouble(dx, dy, 0, 1)
-                              ..scaleByDouble(scale, scale, 1, 1),
-                            child: SizedBox(
-                              width: math.max(contentW, bounds.right),
-                              height: math.max(contentH, bounds.bottom),
-                              child: RepaintBoundary(
-                                child: Stack(
-                                  children: [
-                                    for (final shape in _shapes)
-                                      _buildShapeLayer(shape),
-                                    Positioned.fill(
-                                      child: IgnorePointer(
-                                        child: RepaintBoundary(
-                                          child: CustomPaint(
-                                            painter: OutlineOverlayPainter(
-                                              shapes: _shapes,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(17),
+                          child: Listener(
+                            onPointerDown: (_) {
+                              if (_panMode) return;
+                              _activePointers++;
+                              if (_activePointers > 1) {
+                                _cancelCurrentStroke();
+                              }
+                            },
+                            onPointerUp: (_) => _handleCanvasPointerEnd(),
+                            onPointerCancel: (_) => _handleCanvasPointerEnd(),
+                            child: ClipRect(
+                              child: OverflowBox(
+                                alignment: Alignment.topLeft,
+                                maxWidth: double.infinity,
+                                maxHeight: double.infinity,
+                                child: Transform(
+                                  transform: Matrix4.identity()
+                                    ..translateByDouble(dx, dy, 0, 1)
+                                    ..scaleByDouble(scale, scale, 1, 1),
+                                  child: SizedBox(
+                                    width: math.max(contentW, bounds.right),
+                                    height: math.max(contentH, bounds.bottom),
+                                    child: RepaintBoundary(
+                                      child: Stack(
+                                        children: [
+                                          for (final shape in _shapes)
+                                            _buildShapeLayer(shape),
+                                          Positioned.fill(
+                                            child: IgnorePointer(
+                                              child: RepaintBoundary(
+                                                child: CustomPaint(
+                                                  painter:
+                                                      OutlineOverlayPainter(
+                                                    shapes: _shapes,
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      ),
-                                    ),
-                                    Positioned.fill(
-                                      child: IgnorePointer(
-                                        child: RepaintBoundary(
-                                          child: CustomPaint(
-                                            painter: SelectionHighlightPainter(
-                                              selectedPathGetter: () =>
-                                                  _selectedShape?.parsedPath,
-                                              repaint: _selectionVersion,
+                                          Positioned.fill(
+                                            child: IgnorePointer(
+                                              child: RepaintBoundary(
+                                                child: CustomPaint(
+                                                  painter:
+                                                      SelectionHighlightPainter(
+                                                    selectedPathGetter: () =>
+                                                        _selectedShape
+                                                            ?.parsedPath,
+                                                    repaint: _selectionVersion,
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
-                                        ),
+                                        ],
                                       ),
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ),
             ),
           ),
+          ),
         ),
-      ),
+        if (_panMode)
+          Positioned(
+            top: 8,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+                  decoration: BoxDecoration(
+                    color: AppColors.textHighEmphasisLight.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.black.withValues(alpha: 0.16),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.pan_tool_rounded,
+                        size: 14,
+                        color: AppColors.white,
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'Pan mode',
+                        style: TextStyle(
+                          fontFamily: 'Fredoka',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Semantics(
+                        button: true,
+                        label: 'Switch to Draw',
+                        excludeSemantics: true,
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () {
+                              HapticFeedback.lightImpact();
+                              setState(() => _panMode = false);
+                            },
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              child: Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryLight,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: const Text(
+                                    'Draw',
+                                    style: TextStyle(
+                                      fontFamily: 'Fredoka',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.onPrimaryLight,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -2246,4 +2608,50 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       ],
     );
   }
+}
+
+class _StudioIconSurface extends StatelessWidget {
+  final Widget child;
+
+  const _StudioIconSurface({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.dockSurface,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.dockBorder),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.onPrimaryLight.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+class _StudioDotGridPainter extends CustomPainter {
+  const _StudioDotGridPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double spacing = 22.0;
+    final paint = Paint()
+      ..color = AppColors.canvasDeskGrid.withValues(alpha: 0.65)
+      ..style = PaintingStyle.fill;
+
+    for (double y = spacing / 2; y < size.height; y += spacing) {
+      for (double x = spacing / 2; x < size.width; x += spacing) {
+        canvas.drawCircle(Offset(x, y), 1.1, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StudioDotGridPainter oldDelegate) => false;
 }

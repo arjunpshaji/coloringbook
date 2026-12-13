@@ -388,5 +388,50 @@ void main() {
 
       expect(findIconByTooltip('Save').onPressed, isNotNull);
     });
+
+    testWidgets('canvas and dock meet Flutter accessibility guidelines',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      SvgPaintScreen.debugSvgFetcher = (_) async => '''
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+          <path id="square" fill="#FFFFFF" stroke="#000000" stroke-width="2" d="M10,10 L190,10 L190,190 L10,190 Z"/>
+        </svg>
+      ''';
+      addTearDown(() => SvgPaintScreen.debugSvgFetcher = null);
+
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SvgPaintScreen(
+              template: const ColoringTemplate(
+                id: 'a11y_square',
+                title: 'A11y Square',
+                svgSource: 'test.svg',
+              ),
+              storageRepository: _MemoryStorageRepository(),
+              exportService: _FakeExportService(),
+              shareService: _FakeShareService(),
+            ),
+          ),
+        );
+
+        await tester.pump();
+        for (int i = 0; i < 40; i++) {
+          if (find.text('Loading illustration...').evaluate().isEmpty) break;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      } finally {
+        handle.dispose();
+      }
+    });
   });
 }
