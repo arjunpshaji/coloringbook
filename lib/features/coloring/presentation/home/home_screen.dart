@@ -1,4 +1,5 @@
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -16,6 +17,7 @@ class HomeScreen extends StatefulWidget {
   final GalleryExportService exportService;
   final ShareService shareService;
   final StudioPreferences? studioPreferences;
+  final bool embeddedInShell;
   final ValueNotifier<int>? refreshTrigger;
   final VoidCallback? onBrowseGallery;
   final VoidCallback? onLibraryChanged;
@@ -27,6 +29,7 @@ class HomeScreen extends StatefulWidget {
     required this.exportService,
     required this.shareService,
     this.studioPreferences,
+    this.embeddedInShell = false,
     this.refreshTrigger,
     this.onBrowseGallery,
     this.onLibraryChanged,
@@ -98,8 +101,8 @@ class _HomeScreenState extends State<HomeScreen> {
     HapticFeedback.lightImpact();
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => SvgPaintScreen(
+      DabbleMotion.route(
+        (_) => SvgPaintScreen(
           template: template,
           existingArtwork: existing,
           storageRepository: widget.storageRepository,
@@ -158,7 +161,12 @@ class _HomeScreenState extends State<HomeScreen> {
             onRefresh: _loadHome,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                widget.embeddedInShell ? 104 : 28,
+              ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
@@ -223,14 +231,21 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                       const SizedBox(height: 20),
-                      Text(
-                        'Ready to color today',
-                        style: Theme.of(context).textTheme.displaySmall,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_templates.length} coloring pages · ${_favoriteIds.length} favorites',
-                        style: Theme.of(context).textTheme.bodyMedium,
+                      DabbleFadeSlideIn(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Ready to color today',
+                              style: Theme.of(context).textTheme.displaySmall,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${_templates.length} coloring pages · ${_favoriteIds.length} favorites',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 20),
                       if (_isLoading)
@@ -248,210 +263,255 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         )
                       else if (latestArtwork != null)
-                        _ContinueColoringCard(
-                          title: latestArtwork.title,
-                          subtitle: 'Saved locally · Ready to resume',
-                          badgeLabel: 'In progress',
-                          buttonLabel: 'Resume page',
-                          svgSource: latestArtwork.isAssetSvg
-                              ? latestArtwork.svgSource
-                              : null,
-                          previewBytes: _latestThumbBytes,
-                          cardSurface: cardSurface,
-                          wellSurface: wellSurface,
-                          hairline: hairline,
-                          onAction: () => _openSavedArtwork(latestArtwork),
+                        DabbleFadeSlideIn(
+                          delay: const Duration(milliseconds: 70),
+                          child: DabblePressScale(
+                            pressedScale: 0.98,
+                            child: _ContinueColoringCard(
+                              title: latestArtwork.title,
+                              subtitle: 'Saved locally · Ready to resume',
+                              badgeLabel: 'In progress',
+                              buttonLabel: 'Resume page',
+                              svgSource: latestArtwork.isAssetSvg
+                                  ? latestArtwork.svgSource
+                                  : null,
+                              previewBytes: _latestThumbBytes,
+                              cardSurface: cardSurface,
+                              wellSurface: wellSurface,
+                              hairline: hairline,
+                              onAction: () => _openSavedArtwork(latestArtwork),
+                            ),
+                          ),
                         )
                       else if (starterTemplate != null)
-                        _ContinueColoringCard(
-                          title: starterTemplate.title,
-                          subtitle:
-                              '${starterTemplate.categoryLabel} · ~${starterTemplate.estimatedMinutes}m',
-                          badgeLabel: 'Starter page',
-                          buttonLabel: 'Start coloring',
-                          svgSource: starterTemplate.svgSource,
-                          cardSurface: cardSurface,
-                          wellSurface: wellSurface,
-                          hairline: hairline,
-                          onAction: () => _openTemplate(starterTemplate),
+                        DabbleFadeSlideIn(
+                          delay: const Duration(milliseconds: 70),
+                          child: DabblePressScale(
+                            pressedScale: 0.98,
+                            child: _ContinueColoringCard(
+                              title: starterTemplate.title,
+                              subtitle:
+                                  '${starterTemplate.categoryLabel} · ~${starterTemplate.estimatedMinutes}m',
+                              badgeLabel: 'Starter page',
+                              buttonLabel: 'Start coloring',
+                              svgSource: starterTemplate.svgSource,
+                              cardSurface: cardSurface,
+                              wellSurface: wellSurface,
+                              hairline: hairline,
+                              onAction: () => _openTemplate(starterTemplate),
+                            ),
+                          ),
                         ),
                       if (featuredTemplate != null) ...[
                         const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Featured page',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                            ),
-                            if (widget.onBrowseGallery != null)
-                              TextButton(
-                                onPressed: widget.onBrowseGallery,
-                                child: const Text('See all'),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            color: cardSurface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: hairline),
-                          ),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: () => _openTemplate(featuredTemplate),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                        DabbleFadeSlideIn(
+                          delay: const Duration(milliseconds: 140),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
                                 children: [
-                                  Container(
-                                    height: 176,
-                                    padding: const EdgeInsets.all(18),
-                                    decoration: BoxDecoration(
-                                      color: wellSurface,
-                                      border: Border(
-                                        bottom: BorderSide(color: hairline),
-                                      ),
-                                    ),
-                                    child: Center(
-                                      child: Container(
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.white,
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                        child: SvgPicture.asset(
-                                          featuredTemplate.svgSource,
-                                          fit: BoxFit.contain,
-                                        ),
-                                      ),
+                                  Expanded(
+                                    child: Text(
+                                      'Featured page',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge,
                                     ),
                                   ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                featuredTemplate.title,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleMedium,
-                                              ),
-                                            ),
-                                            Text(
-                                              featuredTemplate.difficulty,
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: scheme.secondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        if (featuredTemplate
-                                            .description.isNotEmpty) ...[
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            featuredTemplate.description,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodyMedium,
-                                          ),
-                                        ],
-                                      ],
+                                  if (widget.onBrowseGallery != null)
+                                    TextButton(
+                                      onPressed: widget.onBrowseGallery,
+                                      child: const Text('See all'),
                                     ),
-                                  ),
                                 ],
                               ),
-                            ),
+                              const SizedBox(height: 10),
+                              DabblePressScale(
+                                pressedScale: 0.98,
+                                child: Container(
+                                  clipBehavior: Clip.antiAlias,
+                                  decoration: BoxDecoration(
+                                    color: cardSurface,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: hairline),
+                                  ),
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: () =>
+                                          _openTemplate(featuredTemplate),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Container(
+                                            height: 176,
+                                            padding: const EdgeInsets.all(18),
+                                            decoration: BoxDecoration(
+                                              color: wellSurface,
+                                              border: Border(
+                                                bottom:
+                                                    BorderSide(color: hairline),
+                                              ),
+                                            ),
+                                            child: Center(
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.all(10),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.white,
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                                child: SvgPicture.asset(
+                                                  featuredTemplate.svgSource,
+                                                  fit: BoxFit.contain,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.all(16),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        featuredTemplate.title,
+                                                        style: Theme.of(context)
+                                                            .textTheme
+                                                            .titleMedium,
+                                                      ),
+                                                    ),
+                                                    Text(
+                                                      featuredTemplate
+                                                          .difficulty,
+                                                      style: TextStyle(
+                                                        fontFamily: 'Inter',
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: scheme.secondary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                if (featuredTemplate
+                                                    .description.isNotEmpty) ...[
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    featuredTemplate
+                                                        .description,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodyMedium,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                       if (quickStarts.isNotEmpty) ...[
                         const SizedBox(height: 24),
-                        Text(
-                          'Quick start',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 10),
-                        for (final item in quickStarts) ...[
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            decoration: BoxDecoration(
-                              color: cardSurface,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: hairline),
-                            ),
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: () => _openTemplate(item),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 44,
-                                        height: 44,
-                                        padding: const EdgeInsets.all(5),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.white,
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          border: Border.all(color: hairline),
-                                        ),
-                                        child: SvgPicture.asset(
-                                          item.svgSource,
-                                          fit: BoxFit.contain,
+                        DabbleFadeSlideIn(
+                          delay: const Duration(milliseconds: 210),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Quick start',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 10),
+                              for (final item in quickStarts)
+                                DabblePressScale(
+                                  pressedScale: 0.98,
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    decoration: BoxDecoration(
+                                      color: cardSurface,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: hairline),
+                                    ),
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: () => _openTemplate(item),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 12,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                width: 44,
+                                                height: 44,
+                                                padding:
+                                                    const EdgeInsets.all(5),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.white,
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: hairline,
+                                                  ),
+                                                ),
+                                                child: SvgPicture.asset(
+                                                  item.svgSource,
+                                                  fit: BoxFit.contain,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      item.title,
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .titleMedium,
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      '${item.estimatedMinutes}m · ${item.categoryLabel} collection',
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .bodySmall,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Icon(
+                                                Icons.chevron_right_rounded,
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              item.title,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleMedium,
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              '${item.estimatedMinutes}m · ${item.categoryLabel} collection',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ],
                     ],
                   ),

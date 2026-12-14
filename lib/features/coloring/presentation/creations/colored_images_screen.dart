@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -141,8 +142,8 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
   Future<void> _openArtwork(SavedArtwork artwork) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => SvgPaintScreen(
+      DabbleMotion.route(
+        (_) => SvgPaintScreen(
           template: ColoringTemplate(
             id: artwork.templateId,
             title: artwork.title,
@@ -218,59 +219,85 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
             ),
             body: SafeArea(
               top: false,
-              child: _isLoading
-                  ? Center(
-                      child: CircularProgressIndicator(color: scheme.primary),
-                    )
-                  : _artworks.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.palette_outlined,
-                                  size: 60,
-                                  color: scheme.primary.withValues(alpha: 0.45),
+              bottom: !widget.embeddedInShell,
+              child: AnimatedSwitcher(
+                duration: DabbleMotion.surfaceEnterDuration,
+                child: _isLoading
+                    ? Center(
+                        key: const ValueKey('creations-loading'),
+                        child: CircularProgressIndicator(color: scheme.primary),
+                      )
+                    : _artworks.isEmpty
+                        ? Center(
+                            key: const ValueKey('creations-empty'),
+                            child: DabbleFadeSlideIn(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.palette_outlined,
+                                      size: 60,
+                                      color:
+                                          scheme.primary.withValues(alpha: 0.45),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'No Saved Creations Yet',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Pick any coloring page from the gallery and tap Save to see your finished art here.',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium,
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No Saved Creations Yet',
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Pick any coloring page from the gallery and tap Save to see your finished art here.',
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ],
+                              ),
                             ),
+                          )
+                        : GridView.builder(
+                            key: const ValueKey('creations-grid'),
+                            padding: EdgeInsets.fromLTRB(
+                              10,
+                              10,
+                              10,
+                              widget.embeddedInShell ? 104 : 16,
+                            ),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: crossAxisCount,
+                              childAspectRatio: 0.78,
+                            ),
+                            itemCount: _artworks.length,
+                            itemBuilder: (_, index) {
+                              final item = _artworks[index];
+                              return DabbleFadeSlideIn(
+                                delay: Duration(
+                                  milliseconds: 35 * (index % 6),
+                                ),
+                                offsetY: 8.0,
+                                duration: const Duration(milliseconds: 320),
+                                child: IllustrationCardWidget(
+                                  title: item.title,
+                                  subtitle: 'Tap to resume',
+                                  svgAssetPath:
+                                      item.isAssetSvg ? item.svgSource : null,
+                                  previewBytes: _thumbs[item.id],
+                                  isColored: true,
+                                  onTap: () => _openArtwork(item),
+                                  onDelete: () => _deleteArtwork(item),
+                                ),
+                              );
+                            },
                           ),
-                        )
-                      : GridView.builder(
-                          padding: const EdgeInsets.all(10),
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: crossAxisCount,
-                            childAspectRatio: 0.78,
-                          ),
-                          itemCount: _artworks.length,
-                          itemBuilder: (_, index) {
-                            final item = _artworks[index];
-                            return IllustrationCardWidget(
-                              title: item.title,
-                              subtitle: 'Tap to resume',
-                              svgAssetPath:
-                                  item.isAssetSvg ? item.svgSource : null,
-                              previewBytes: _thumbs[item.id],
-                              isColored: true,
-                              onTap: () => _openArtwork(item),
-                              onDelete: () => _deleteArtwork(item),
-                            );
-                          },
-                        ),
+              ),
             ),
           ),
         );

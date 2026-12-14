@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,6 +42,7 @@ class _IllustrationCardWidgetState extends State<IllustrationCardWidget>
     with SingleTickerProviderStateMixin {
   Timer? _debounceTimer;
   late final AnimationController _heartController;
+  bool _hovered = false;
 
   @override
   void initState() {
@@ -83,15 +85,34 @@ class _IllustrationCardWidgetState extends State<IllustrationCardWidget>
     final hairline =
         isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
 
-    return Container(
-      margin: const EdgeInsets.all(6),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: cardSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: hairline, width: 1),
-      ),
-      child: Material(
+    return DabblePressScale(
+      pressedScale: 0.96,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: AnimatedContainer(
+          duration: DabbleMotion.stateChangeDuration,
+          curve: DabbleMotion.stateChangeCurve,
+          margin: const EdgeInsets.all(6),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: cardSurface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: _hovered ? scheme.primary : hairline,
+              width: 1,
+            ),
+            boxShadow: _hovered
+                ? [
+                    BoxShadow(
+                      color: scheme.primary.withValues(alpha: 0.1),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
@@ -280,6 +301,8 @@ class _IllustrationCardWidgetState extends State<IllustrationCardWidget>
             ],
           ),
         ),
+      ),
+      ),
       ),
     );
   }

@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:coloring_book_app/core/config/app_config.dart';
 import 'package:coloring_book_app/core/config/network_guard.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -1260,8 +1261,8 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
       await Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => ColoredImagePreviewScreen(
+        DabbleMotion.route(
+          (_) => ColoredImagePreviewScreen(
             artwork: saved,
             previewBytes: previewBytes,
             storageRepository: widget.storageRepository,
@@ -1271,8 +1272,8 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
             onOpenArtwork: (selectedArtwork) {
               Navigator.pushReplacement(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => SvgPaintScreen(
+                DabbleMotion.route(
+                  (_) => SvgPaintScreen(
                     template: ColoringTemplate(
                       id: selectedArtwork.templateId,
                       title: selectedArtwork.title,
@@ -1686,7 +1687,14 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                                                   ),
                                                 ),
                                                 Expanded(
-                                                  child: _buildCanvasViewport(),
+                                                  child: DabbleFadeSlideIn(
+                                                    offsetY: 8.0,
+                                                    duration: const Duration(
+                                                      milliseconds: 320,
+                                                    ),
+                                                    child:
+                                                        _buildCanvasViewport(),
+                                                  ),
                                                 ),
                                                 AbsorbPointer(
                                                   absorbing: _isSavingArtwork,
@@ -1706,7 +1714,14 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                                           : Column(
                                               children: [
                                                 Expanded(
-                                                  child: _buildCanvasViewport(),
+                                                  child: DabbleFadeSlideIn(
+                                                    offsetY: 8.0,
+                                                    duration: const Duration(
+                                                      milliseconds: 320,
+                                                    ),
+                                                    child:
+                                                        _buildCanvasViewport(),
+                                                  ),
                                                 ),
                                                 AbsorbPointer(
                                                   absorbing: _isSavingArtwork,
@@ -2540,7 +2555,7 @@ class _StudioDotGridPainter extends CustomPainter {
   bool shouldRepaint(covariant _StudioDotGridPainter oldDelegate) => false;
 }
 
-class _SavingArtworkOverlay extends StatelessWidget {
+class _SavingArtworkOverlay extends StatefulWidget {
   final String title;
   final Widget artworkPreview;
 
@@ -2548,6 +2563,35 @@ class _SavingArtworkOverlay extends StatelessWidget {
     required this.title,
     required this.artworkPreview,
   });
+
+  @override
+  State<_SavingArtworkOverlay> createState() => _SavingArtworkOverlayState();
+}
+
+class _SavingArtworkOverlayState extends State<_SavingArtworkOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulseController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  double _dotScale(double phaseShift) {
+    final t = (_pulseController.value + phaseShift) % 1.0;
+    final wave = (0.5 - (t - 0.5).abs()) * 2.0;
+    return 0.78 + 0.37 * wave;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2559,11 +2603,12 @@ class _SavingArtworkOverlay extends StatelessWidget {
         isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
     final hairline =
         isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     return Semantics(
       container: true,
       liveRegion: true,
-      label: 'Saving $title',
+      label: 'Saving ${widget.title}',
       child: Material(
         color: surface,
         child: SafeArea(
@@ -2618,9 +2663,21 @@ class _SavingArtworkOverlay extends StatelessWidget {
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                FittedBox(
-                                  fit: BoxFit.contain,
-                                  child: artworkPreview,
+                                AnimatedBuilder(
+                                  animation: _pulseController,
+                                  child: FittedBox(
+                                    fit: BoxFit.contain,
+                                    child: widget.artworkPreview,
+                                  ),
+                                  builder: (context, child) {
+                                    final scale = disableAnimations
+                                        ? 1.0
+                                        : 1.0 + 0.04 * _pulseController.value;
+                                    return Transform.scale(
+                                      scale: scale,
+                                      child: child,
+                                    );
+                                  },
                                 ),
                                 BackdropFilter(
                                   filter: ui.ImageFilter.blur(
@@ -2682,15 +2739,33 @@ class _SavingArtworkOverlay extends StatelessWidget {
                                           ),
                                         ),
                                         const SizedBox(height: 10),
-                                        const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            _PaletteDot(AppColors.primary),
-                                            SizedBox(width: 5),
-                                            _PaletteDot(AppColors.secondary),
-                                            SizedBox(width: 5),
-                                            _PaletteDot(AppColors.tertiary),
-                                          ],
+                                        AnimatedBuilder(
+                                          animation: _pulseController,
+                                          builder: (context, _) => Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              _PaletteDot(
+                                                AppColors.primary,
+                                                scale: disableAnimations
+                                                    ? 1.0
+                                                    : _dotScale(0.0),
+                                              ),
+                                              const SizedBox(width: 5),
+                                              _PaletteDot(
+                                                AppColors.secondary,
+                                                scale: disableAnimations
+                                                    ? 1.0
+                                                    : _dotScale(0.25),
+                                              ),
+                                              const SizedBox(width: 5),
+                                              _PaletteDot(
+                                                AppColors.tertiary,
+                                                scale: disableAnimations
+                                                    ? 1.0
+                                                    : _dotScale(0.5),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -2706,7 +2781,7 @@ class _SavingArtworkOverlay extends StatelessWidget {
                           child: Column(
                             children: [
                               Text(
-                                'Saving $title',
+                                'Saving ${widget.title}',
                                 textAlign: TextAlign.center,
                                 style:
                                     Theme.of(context).textTheme.headlineSmall,
@@ -2748,15 +2823,19 @@ class _SavingArtworkOverlay extends StatelessWidget {
 
 class _PaletteDot extends StatelessWidget {
   final Color color;
+  final double scale;
 
-  const _PaletteDot(this.color);
+  const _PaletteDot(this.color, {this.scale = 1.0});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 6,
-      height: 6,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    return Transform.scale(
+      scale: scale,
+      child: Container(
+        width: 6,
+        height: 6,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
     );
   }
 }

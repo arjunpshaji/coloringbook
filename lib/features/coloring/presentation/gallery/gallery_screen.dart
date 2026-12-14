@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_tag.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
@@ -142,8 +143,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
     final existing = _savedByTemplate[template.id];
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => SvgPaintScreen(
+      DabbleMotion.route(
+        (_) => SvgPaintScreen(
           template: template,
           existingArtwork: existing,
           storageRepository: widget.storageRepository,
@@ -160,8 +161,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
   Future<void> _openCreations() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => ColoredImagesScreen(
+      DabbleMotion.route(
+        (_) => ColoredImagesScreen(
           storageRepository: widget.storageRepository,
           exportService: widget.exportService,
           shareService: widget.shareService,
@@ -263,6 +264,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
             ),
             body: SafeArea(
               top: false,
+              bottom: !widget.embeddedInShell,
               child: RefreshIndicator(
                 color: scheme.primary,
                 onRefresh: _loadAll,
@@ -386,21 +388,29 @@ class _GalleryScreenState extends State<GalleryScreen> {
                             (_, index) {
                               final template = pageItems[index];
                               final savedThumb = _savedThumbs[template.id];
-                              return IllustrationCardWidget(
-                                title: template.title,
-                                subtitle: template.categoryLabel,
-                                metaLabel: '${template.estimatedMinutes}m',
-                                svgAssetPath: template.isAssetSvg
-                                    ? template.svgSource
-                                    : null,
-                                previewBytes: savedThumb,
-                                isColored: _savedByTemplate.containsKey(
-                                  template.id,
+                              return DabbleFadeSlideIn(
+                                delay: Duration(
+                                  milliseconds: 35 * (index % 6),
                                 ),
-                                isFavorite: _favoriteIds.contains(template.id),
-                                onFavoriteToggle: () =>
-                                    _toggleFavorite(template.id),
-                                onTap: () => _openCanvas(template),
+                                offsetY: 8.0,
+                                duration: const Duration(milliseconds: 320),
+                                child: IllustrationCardWidget(
+                                  title: template.title,
+                                  subtitle: template.categoryLabel,
+                                  metaLabel: '${template.estimatedMinutes}m',
+                                  svgAssetPath: template.isAssetSvg
+                                      ? template.svgSource
+                                      : null,
+                                  previewBytes: savedThumb,
+                                  isColored: _savedByTemplate.containsKey(
+                                    template.id,
+                                  ),
+                                  isFavorite:
+                                      _favoriteIds.contains(template.id),
+                                  onFavoriteToggle: () =>
+                                      _toggleFavorite(template.id),
+                                  onTap: () => _openCanvas(template),
+                                ),
                               );
                             },
                             childCount: pageItems.length,
@@ -421,6 +431,10 @@ class _GalleryScreenState extends State<GalleryScreen> {
                               setState(() => _offset = nextOffset),
                         ),
                       ),
+                      if (widget.embeddedInShell)
+                        const SliverToBoxAdapter(
+                          child: SizedBox(height: 92),
+                        ),
                     ],
                   ],
                 ),

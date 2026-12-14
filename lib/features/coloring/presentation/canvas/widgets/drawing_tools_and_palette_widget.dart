@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -296,43 +297,46 @@ class _DrawingToolsAndPaletteWidgetState
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Semantics(
-        button: true,
-        selected: isSelected,
-        label: '${tool.label} tool',
-        hint: sizeHint,
-        excludeSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () {
-              HapticFeedback.lightImpact();
-              widget.onToolSelected(tool.name);
-              if (tool.name == 'eraser') {
-                _selectBaseColor(const Color(0xFFFFFFFF));
-              } else if (_selectedBaseColor == const Color(0xFFFFFFFF)) {
-                _selectBaseColor(const Color(0xFF1E88E5));
-              }
-            },
-            onLongPress: widget.isDesktop
-                ? null
-                : () {
-                    if (isSelected && tool.name != 'bucket_fill') {
-                      widget.onWidthAdjustment();
+      child: DabblePressScale(
+        pressedScale: 0.94,
+        child: Semantics(
+          button: true,
+          selected: isSelected,
+          label: '${tool.label} tool',
+          hint: sizeHint,
+          excludeSemantics: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                widget.onToolSelected(tool.name);
+                if (tool.name == 'eraser') {
+                  _selectBaseColor(const Color(0xFFFFFFFF));
+                } else if (_selectedBaseColor == const Color(0xFFFFFFFF)) {
+                  _selectBaseColor(const Color(0xFF1E88E5));
+                }
+              },
+              onLongPress: widget.isDesktop
+                  ? null
+                  : () {
+                      if (isSelected && tool.name != 'bucket_fill') {
+                        widget.onWidthAdjustment();
+                      }
+                    },
+              onDoubleTap: widget.isDesktop
+                  ? () {
+                      if (isSelected && tool.name != 'bucket_fill') {
+                        widget.onWidthAdjustment();
+                      }
                     }
-                  },
-            onDoubleTap: widget.isDesktop
-                ? () {
-                    if (isSelected && tool.name != 'bucket_fill') {
-                      widget.onWidthAdjustment();
-                    }
-                  }
-                : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              constraints: const BoxConstraints(minWidth: 58, minHeight: 68),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                  : null,
+              child: AnimatedContainer(
+                duration: DabbleMotion.stateChangeDuration,
+                curve: DabbleMotion.stateChangeCurve,
+                constraints: const BoxConstraints(minWidth: 58, minHeight: 68),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
               decoration: BoxDecoration(
                 color: isSelected
                     ? AppColors.primaryLight.withValues(alpha: 0.72)
@@ -377,7 +381,8 @@ class _DrawingToolsAndPaletteWidgetState
                   ),
                   const SizedBox(height: 2),
                   AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
+                    duration: DabbleMotion.stateChangeDuration,
+                    curve: DabbleMotion.stateChangeCurve,
                     width: isSelected ? 18 : 0,
                     height: 3,
                     decoration: BoxDecoration(
@@ -391,6 +396,7 @@ class _DrawingToolsAndPaletteWidgetState
           ),
         ),
       ),
+    ),
     );
   }
 

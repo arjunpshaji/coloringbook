@@ -554,5 +554,66 @@ void main() {
       expect(find.byIcon(Icons.check_circle_outline_rounded), findsOneWidget);
       expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
     });
+
+    testWidgets('Liquid Glass dock handles rapid tab switching and reduced motion',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = StudioPreferences();
+      await prefs.load();
+      addTearDown(prefs.dispose);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            disableAnimations: false,
+          ),
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: MainShellScreen(
+              templateRepository: LocalTemplateRepository(),
+              storageRepository: _MemoryStorageRepository(),
+              exportService: _FakeExportService(),
+              shareService: _FakeShareService(),
+              studioPreferences: prefs,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.text('Ready to color today'), findsOneWidget);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Gallery'));
+      await tester.pumpAndSettle();
+      expect(find.text('Coloring gallery'), findsOneWidget);
+
+      // Verify reduced-motion mode renders cleanly too.
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            disableAnimations: true,
+          ),
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: MainShellScreen(
+              templateRepository: LocalTemplateRepository(),
+              storageRepository: _MemoryStorageRepository(),
+              exportService: _FakeExportService(),
+              shareService: _FakeShareService(),
+              studioPreferences: prefs,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Creations'));
+      await tester.pumpAndSettle();
+      expect(find.text('My creations'), findsOneWidget);
+    });
   });
 }

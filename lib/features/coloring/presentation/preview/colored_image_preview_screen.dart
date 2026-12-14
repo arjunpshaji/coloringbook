@@ -1,4 +1,5 @@
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
 import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
@@ -213,258 +214,300 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Center(
-                          child: Container(
-                            width: 264,
-                            height: 264,
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: cardSurface,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: hairline),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.black.withValues(alpha: 0.06),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Stack(
-                              children: [
-                                Positioned.fill(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: ColoredBox(
-                                      color: Colors.white,
-                                      child: _previewBytes != null
-                                          ? Image.memory(
-                                              _previewBytes!,
-                                              fit: BoxFit.contain,
-                                            )
-                                          : Center(
-                                              child: CircularProgressIndicator(
-                                                color: scheme.primary,
+                        DabbleFadeSlideIn(
+                          child: Center(
+                            child: Container(
+                              width: 264,
+                              height: 264,
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: cardSurface,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: hairline),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color:
+                                        AppColors.black.withValues(alpha: 0.06),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Stack(
+                                children: [
+                                  Positioned.fill(
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: ColoredBox(
+                                        color: Colors.white,
+                                        child: _previewBytes != null
+                                            ? Image.memory(
+                                                _previewBytes!,
+                                                fit: BoxFit.contain,
+                                              )
+                                            : Center(
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  color: scheme.primary,
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 10,
+                                    right: 10,
+                                    bottom: 10,
+                                    child: Center(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: cardSurface.withValues(
+                                            alpha: 0.94,
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border: Border.all(color: hairline),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.check_rounded,
+                                              size: 14,
+                                              color: scheme.secondary,
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              '100% · Saved to studio',
+                                              style: TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                                color: scheme.onSurface,
                                               ),
                                             ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  left: 10,
-                                  right: 10,
-                                  bottom: 10,
-                                  child: Center(
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: cardSurface.withValues(
-                                          alpha: 0.94,
+                                          ],
                                         ),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        border: Border.all(color: hairline),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.check_rounded,
-                                            size: 14,
-                                            color: scheme.secondary,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Text(
-                                            '100% · Saved to studio',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                              color: scheme.onSurface,
-                                            ),
-                                          ),
-                                        ],
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
                         const SizedBox(height: 18),
-                        Text(
-                          'Saved to your studio',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Preserving pigment texture and crisp ink outlines for ${widget.artwork.title}.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: 1.0,
-                            minHeight: 6,
-                            backgroundColor: isDark
-                                ? AppColors.darkSurfaceContainerHigh
-                                : AppColors.surfaceContainer,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(scheme.primary),
+                        DabbleFadeSlideIn(
+                          delay: const Duration(milliseconds: 70),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Saved to your studio',
+                                textAlign: TextAlign.center,
+                                style:
+                                    Theme.of(context).textTheme.headlineSmall,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Preserving pigment texture and crisp ink outlines for ${widget.artwork.title}.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              const SizedBox(height: 12),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: 1.0,
+                                  minHeight: 6,
+                                  backgroundColor: isDark
+                                      ? AppColors.darkSurfaceContainerHigh
+                                      : AppColors.surfaceContainer,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    scheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 22),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: cardSurface,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: hairline),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      widget.artwork.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: scheme.secondaryContainer,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      'PNG ready',
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: scheme.onSecondaryContainer,
+                        DabbleFadeSlideIn(
+                          delay: const Duration(milliseconds: 140),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: cardSurface,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: hairline),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        widget.artwork.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: _isDownloading
-                                          ? null
-                                          : _downloadImage,
-                                      style: OutlinedButton.styleFrom(
-                                        minimumSize: const Size.fromHeight(46),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
                                       ),
-                                      icon: const Icon(
-                                        Icons.file_download_outlined,
-                                        size: 18,
+                                      decoration: BoxDecoration(
+                                        color: scheme.secondaryContainer,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
                                       ),
-                                      label: Text(
-                                        _isDownloading
-                                            ? 'Saving...'
-                                            : 'Download',
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Builder(
-                                      builder: (btnContext) =>
-                                          OutlinedButton.icon(
-                                        onPressed: () =>
-                                            _shareImage(btnContext),
-                                        style: OutlinedButton.styleFrom(
-                                          minimumSize:
-                                              const Size.fromHeight(46),
+                                      child: Text(
+                                        'PNG ready',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: scheme.onSecondaryContainer,
                                         ),
-                                        icon: const Icon(
-                                          Icons.share_outlined,
-                                          size: 18,
-                                        ),
-                                        label: const Text('Share'),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              ElevatedButton(
-                                onPressed: () => Navigator.of(context)
-                                    .popUntil((route) => route.isFirst),
-                                style: ElevatedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
+                                  ],
                                 ),
-                                child: const Text('Done'),
-                              ),
-                            ],
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: DabblePressScale(
+                                        pressedScale: 0.95,
+                                        child: OutlinedButton.icon(
+                                          onPressed: _isDownloading
+                                              ? null
+                                              : _downloadImage,
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize:
+                                                const Size.fromHeight(46),
+                                          ),
+                                          icon: const Icon(
+                                            Icons.file_download_outlined,
+                                            size: 18,
+                                          ),
+                                          label: Text(
+                                            _isDownloading
+                                                ? 'Saving...'
+                                                : 'Download',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: DabblePressScale(
+                                        pressedScale: 0.95,
+                                        child: Builder(
+                                          builder: (btnContext) =>
+                                              OutlinedButton.icon(
+                                            onPressed: () =>
+                                                _shareImage(btnContext),
+                                            style: OutlinedButton.styleFrom(
+                                              minimumSize:
+                                                  const Size.fromHeight(46),
+                                            ),
+                                            icon: const Icon(
+                                              Icons.share_outlined,
+                                              size: 18,
+                                            ),
+                                            label: const Text('Share'),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                DabblePressScale(
+                                  pressedScale: 0.96,
+                                  child: ElevatedButton(
+                                    onPressed: () => Navigator.of(context)
+                                        .popUntil((route) => route.isFirst),
+                                    style: ElevatedButton.styleFrom(
+                                      minimumSize: const Size.fromHeight(48),
+                                    ),
+                                    child: const Text('Done'),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 26),
                         if (_recentArtworks.isNotEmpty) ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Recently saved',
-                                  style: Theme.of(context).textTheme.titleLarge,
+                          DabbleFadeSlideIn(
+                            delay: const Duration(milliseconds: 210),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Recently saved',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge,
+                                      ),
+                                    ),
+                                    if (_recentArtworks.length > 3)
+                                      TextButton(
+                                        onPressed: () => setState(
+                                          () => _showAllColored =
+                                              !_showAllColored,
+                                        ),
+                                        child: Text(
+                                          _showAllColored
+                                              ? 'Show less'
+                                              : 'See all',
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                              ),
-                              if (_recentArtworks.length > 3)
-                                TextButton(
-                                  onPressed: () => setState(
-                                    () => _showAllColored = !_showAllColored,
+                                const SizedBox(height: 10),
+                                GridView.builder(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount:
+                                        isDesktop || isTablet ? 3 : 2,
+                                    childAspectRatio: 0.8,
                                   ),
-                                  child: Text(
-                                    _showAllColored ? 'Show less' : 'See all',
-                                  ),
+                                  itemCount: displayList.length,
+                                  itemBuilder: (_, index) {
+                                    final item = displayList[index];
+                                    return IllustrationCardWidget(
+                                      title: item.title,
+                                      subtitle: 'Saved artwork',
+                                      svgAssetPath: item.isAssetSvg
+                                          ? item.svgSource
+                                          : null,
+                                      previewBytes: _recentThumbBytes[item.id],
+                                      isColored: true,
+                                      onTap: () => widget.onOpenArtwork(item),
+                                    );
+                                  },
                                 ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: isDesktop || isTablet ? 3 : 2,
-                              childAspectRatio: 0.8,
+                              ],
                             ),
-                            itemCount: displayList.length,
-                            itemBuilder: (_, index) {
-                              final item = displayList[index];
-                              return IllustrationCardWidget(
-                                title: item.title,
-                                subtitle: 'Saved artwork',
-                                svgAssetPath:
-                                    item.isAssetSvg ? item.svgSource : null,
-                                previewBytes: _recentThumbBytes[item.id],
-                                isColored: true,
-                                onTap: () => widget.onOpenArtwork(item),
-                              );
-                            },
                           ),
                         ],
                       ],
