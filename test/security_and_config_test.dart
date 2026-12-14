@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:coloring_book_app/core/config/app_config.dart';
+import 'package:coloring_book_app/core/config/network_guard.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/local_artwork_storage_repository.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -113,6 +114,12 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
         )?.host,
         'cdn.example.com',
       );
+    });
+
+    test('NetworkGuard blocks loopback and private IP resolutions', () async {
+      expect(await NetworkGuard.isPublicDestination('127.0.0.1'), isFalse);
+      expect(await NetworkGuard.isPublicDestination('localhost'), isFalse);
+      expect(await NetworkGuard.isPublicDestination('192.168.1.1'), isFalse);
     });
   });
 
@@ -342,6 +349,62 @@ CANVAS_MAX_ZOOM=5.5 # inline comment
         previewPngBytes: Uint8List.fromList([2]),
       );
       expect(firstLong.id, isNot(secondLong.id));
+    });
+
+    test('rejects whitespace-only index during mutations without overwriting', () async {
+      await storageDir.create(recursive: true);
+      final indexFile = File(p.join(storageDir.path, 'artworks_index.json'));
+      const whitespacePayload = '   \n\t  ';
+      await indexFile.writeAsString(whitespacePayload);
+
+      await expectLater(
+        () => repo.saveArtwork(
+          template: const ColoringTemplate(
+            id: 'penguin',
+            title: 'Penguin',
+            svgSource: 'assets/coloring_pages/penguin.svg',
+          ),
+          drawingJson: {'fillColors': {}},
+          previewPngBytes: Uint8List.fromList([1, 2, 3]),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+
+      await expectLater(
+        () => repo.deleteArtwork('any_id'),
+        throwsA(isA<FormatException>()),
+      );
+
+      expect(await indexFile.readAsString(), whitespacePayload);
+    });
+
+    test('detects stem collisions and reuses stems for web preference keys', () {
+      final existingDot = SavedArtwork(
+        id: 'draft.v1',
+        templateId: 'penguin',
+        title: 'Penguin',
+        svgSource: 'assets/coloring_pages/penguin.svg',
+        fillsJsonPath: 'coloring_artwork_bytes_draft_v1_fills',
+        previewPngPath: 'coloring_artwork_bytes_draft_v1_preview',
+        updatedAt: DateTime(2026),
+      );
+
+      // Re-saving the same web entry reuses its existing stem.
+      final reusedStem = repo.allocateStorageStem(
+        artworkId: 'draft.v1',
+        existingItems: [existingDot],
+        existingEntry: existingDot,
+        isWebOverride: true,
+      );
+      expect(reusedStem, 'draft_v1');
+
+      // Saving a distinct ID whose sanitized stem collides gets a unique suffix.
+      final collidedStem = repo.allocateStorageStem(
+        artworkId: 'draft_v1',
+        existingItems: [existingDot],
+        isWebOverride: true,
+      );
+      expect(collidedStem, 'draft_v1_1');
     });
   });
 }

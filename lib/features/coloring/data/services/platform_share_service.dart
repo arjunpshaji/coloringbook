@@ -16,7 +16,8 @@ class PlatformShareService implements ShareService {
   static bool _isShareInProgress = false;
 
   Future<void> _cleanupStaleShareFiles(Directory shareDir) async {
-    final cutoff = DateTime.now().subtract(const Duration(hours: 1));
+    // Keep staged share files for 24 hours so deferred Android URI recipients still succeed.
+    final cutoff = DateTime.now().subtract(const Duration(hours: 24));
     await for (final entity in shareDir.list()) {
       if (entity is! File) continue;
       try {

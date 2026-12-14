@@ -90,7 +90,18 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
     );
     if (confirm != true) return;
 
-    await widget.storageRepository.deleteArtwork(artwork.id);
+    try {
+      await widget.storageRepository.deleteArtwork(artwork.id);
+    } catch (e) {
+      debugPrint('Failed to delete artwork ${artwork.id}: $e');
+      if (!mounted) return;
+      ColoringSnackbar.show(
+        context,
+        message: 'Could not delete this creation.',
+        type: ColoringSnackbarType.error,
+      );
+      return;
+    }
     if (!mounted) return;
     ColoringSnackbar.show(
       context,

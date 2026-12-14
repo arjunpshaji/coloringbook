@@ -32,25 +32,50 @@ const execFileAsync = promisify(execFile);
 const SLACK_APP_TOKEN = process.env.SLACK_APP_TOKEN;
 const SLACK_BOT_TOKEN = process.env.SLACK_BOT_TOKEN;
 const SLACK_CHANNEL_ID = process.env.SLACK_CHANNEL_ID || 'C0CRWG0H1HA';
-const ALLOWED_USER_IDS = new Set(
-  [process.env.ALLOWED_USER_IDS || '', process.env.ALLOWED_USER_ID || '']
-    .join(',')
-    .split(',')
-    .map((id) => id.trim())
-    .filter(Boolean),
-);
 const REPO_PATH = process.env.REPO_PATH || '/Users/arjun/coloring_book_app';
 const AGENTAPI_BIN =
   process.env.AGENTAPI_BIN || '/Users/arjun/.gemini/antigravity/bin/agentapi';
 const AGENT_MODEL = process.env.AGENT_MODEL || 'flash';
-const MAX_TRACKED_THREADS = clampInt(process.env.MAX_TRACKED_THREADS, 200, 10, 2000);
+const MAX_TRACKED_THREADS = clampInt(process.env.MAX_TRACKED_THREADS, 200, 200, 2000);
 const MAX_USER_TEXT_CHARS = clampInt(process.env.MAX_USER_TEXT_CHARS, 4000, 100, 20000);
 const AGENTAPI_TIMEOUT_MS = 120000;
 
 const STATE_DIR = path.join(os.homedir(), '.coloringbook-slack-bridge');
 const THREADS_FILE = path.join(STATE_DIR, 'threads.json');
 const VALID_THREAD_TS = /^\d+\.\d+$/;
+const VALID_USER_ID = /^[UW][A-Z0-9]{6,}$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseUserAllowlist(raw) {
+  if (typeof raw !== 'string') return { configured: false, ids: new Set() };
+  const trimmed = raw.trim();
+  if (!trimmed) return { configured: false, ids: new Set() };
+  const ids = new Set(
+    trimmed
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => VALID_USER_ID.test(id)),
+  );
+  return { configured: true, ids };
+}
+
+const pluralAllowlist = parseUserAllowlist(process.env.ALLOWED_USER_IDS);
+const legacyAllowlist = parseUserAllowlist(process.env.ALLOWED_USER_ID);
+if (pluralAllowlist.configured && pluralAllowlist.ids.size === 0) {
+  console.error(
+    'Invalid ALLOWED_USER_IDS: non-empty value contains no valid Slack user IDs.',
+  );
+  process.exit(1);
+}
+if (!pluralAllowlist.configured && legacyAllowlist.configured && legacyAllowlist.ids.size === 0) {
+  console.error(
+    'Invalid ALLOWED_USER_ID: non-empty value is not a valid Slack user ID.',
+  );
+  process.exit(1);
+}
+const ALLOWED_USER_IDS = pluralAllowlist.configured
+  ? pluralAllowlist.ids
+  : legacyAllowlist.ids;
 
 function clampInt(raw, fallback, minVal, maxVal) {
   const parsed = Number.parseInt(raw || '', 10);
@@ -84,8 +109,24 @@ function loadThreads() {
     const parsed = JSON.parse(fs.readFileSync(THREADS_FILE, 'utf8'));
     if (parsed && typeof parsed === 'object') {
       for (const [key, val] of Object.entries(parsed)) {
-        if (VALID_THREAD_TS.test(key) && typeof val === 'string' && UUID_REGEX.test(val)) {
-          map[key] = val;
+        if (!VALID_THREAD_TS.test(key)) continue;
+        if (typeof val === 'string' && UUID_REGEX.test(val)) {
+          map[key] = { convId: val, ownerUserId: null, lastActiveAt: 0 };
+        } else if (
+          val &&
+          typeof val === 'object' &&
+          typeof val.convId === 'string' &&
+          UUID_REGEX.test(val.convId)
+        ) {
+          const ownerUserId =
+            typeof val.ownerUserId === 'string' && VALID_USER_ID.test(val.ownerUserId)
+              ? val.ownerUserId
+              : null;
+          const lastActiveAt =
+            typeof val.lastActiveAt === 'number' && Number.isFinite(val.lastActiveAt)
+              ? val.lastActiveAt
+              : 0;
+          map[key] = { convId: val.convId, ownerUserId, lastActiveAt };
         }
       }
     }
@@ -97,9 +138,14 @@ function loadThreads() {
 
 function saveThreads(threads) {
   fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
-  const entries = Object.entries(threads).slice(-MAX_TRACKED_THREADS);
+  const entries = Object.entries(threads);
+  const kept = entries.length <= MAX_TRACKED_THREADS
+    ? entries
+    : entries
+        .sort((a, b) => (a[1]?.lastActiveAt || 0) - (b[1]?.lastActiveAt || 0))
+        .slice(-MAX_TRACKED_THREADS);
   const trimmed = Object.create(null);
-  for (const [k, v] of entries) {
+  for (const [k, v] of kept) {
     trimmed[k] = v;
   }
   for (const key of Object.keys(threads)) {
@@ -170,9 +216,20 @@ async function handleSlackEvent(event, threads) {
   const isThreadReply = Boolean(event.thread_ts && event.thread_ts !== event.ts);
 
   await enqueueForThread(threadTs, async () => {
-    const existingConvId = Object.hasOwn(threads, threadTs) ? threads[threadTs] : null;
+    const existingEntry = Object.hasOwn(threads, threadTs) ? threads[threadTs] : null;
 
-    if (existingConvId) {
+    if (existingEntry) {
+      if (existingEntry.ownerUserId && event.user !== existingEntry.ownerUserId) {
+        await postSlackMessage({
+          token: SLACK_BOT_TOKEN,
+          channel: channelId,
+          threadTs,
+          text: `Only the task initiator (<@${existingEntry.ownerUserId}>) may send replies or approvals in this thread.`,
+        });
+        return;
+      }
+
+      const existingConvId = existingEntry.convId;
       console.log(`Routing thread reply (${threadTs}) -> conversation ${existingConvId}`);
       try {
         await execFileAsync(
@@ -181,7 +238,10 @@ async function handleSlackEvent(event, threads) {
           { timeout: AGENTAPI_TIMEOUT_MS },
         );
       } catch (err) {
-        // Fallback if invoked outside sidecar context where --as-user is restricted.
+        if (err.killed || err.code === 'ETIMEDOUT' || err.signal === 'SIGTERM') {
+          throw err;
+        }
+        // Fallback only on non-timeout failure where --as-user is unsupported/restricted.
         console.warn(`--as-user failed (${err.message}); retrying standard send-message`);
         await execFileAsync(
           AGENTAPI_BIN,
@@ -189,6 +249,8 @@ async function handleSlackEvent(event, threads) {
           { timeout: AGENTAPI_TIMEOUT_MS },
         );
       }
+      existingEntry.lastActiveAt = Date.now();
+      saveThreads(threads);
       return;
     }
 
@@ -209,12 +271,16 @@ async function handleSlackEvent(event, threads) {
       threadTs,
     });
 
-    await postSlackMessage({
-      token: SLACK_BOT_TOKEN,
-      channel: channelId,
-      threadTs,
-      text: `Starting Antigravity task for: "${text.slice(0, 120)}"\nI'll post the PR link and CodeRabbit summary here for your merge approval.`,
-    });
+    try {
+      await postSlackMessage({
+        token: SLACK_BOT_TOKEN,
+        channel: channelId,
+        threadTs,
+        text: `Starting Antigravity task for: "${text.slice(0, 120)}"\nI'll post the PR link and CodeRabbit summary here for your merge approval.`,
+      });
+    } catch (err) {
+      console.warn(`Failed to post starting notification to Slack: ${err.message}`);
+    }
 
     const { stdout, stderr } = await execFileAsync(
       AGENTAPI_BIN,
@@ -229,7 +295,11 @@ async function handleSlackEvent(event, threads) {
 
     const convId = extractConversationId(`${stdout}\n${stderr}`);
     if (convId) {
-      threads[threadTs] = convId;
+      threads[threadTs] = {
+        convId,
+        ownerUserId: typeof event.user === 'string' ? event.user : null,
+        lastActiveAt: Date.now(),
+      };
       saveThreads(threads);
       console.log(`Mapped thread ${threadTs} -> conversation ${convId}`);
     } else {

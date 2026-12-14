@@ -14,14 +14,18 @@ Real-time two-way Slack Socket Mode bridge for Antigravity (`agentapi`) + GitHub
    ```
 
 ## 2. Save Tokens & Variables Locally (No Terminal Needed Afterward)
-Copy the repo's [`.env.example`](../../.env.example) to `.env` for non-secret settings (`SLACK_CHANNEL_ID`, `ALLOWED_USER_IDS`, `REPO_PATH`, `AGENT_MODEL`, etc.), and store sensitive Slack tokens in `~/.coloringbook-slack-bridge/.env` with `0600` permissions (never commit `.env` files; note `~/.coloringbook-slack-bridge/.env` takes precedence if a key appears in both files):
+Copy the repo's [`.env.example`](../../.env.example) to `.env` only if `.env` does not already exist (to preserve existing app settings), for non-authority defaults (`AGENT_MODEL`, etc.). Store Slack tokens plus authority settings (`SLACK_CHANNEL_ID`, `ALLOWED_USER_IDS`, `AGENTAPI_BIN`, `REPO_PATH`) in `~/.coloringbook-slack-bridge/.env` with `0600` permissions (never commit `.env` files):
 ```bash
-cp .env.example .env
+[ -f .env ] || cp .env.example .env
 mkdir -p ~/.coloringbook-slack-bridge
-cat << 'EOF' > ~/.coloringbook-slack-bridge/.env
+if [ ! -f ~/.coloringbook-slack-bridge/.env ]; then
+  cat << 'EOF' > ~/.coloringbook-slack-bridge/.env
 SLACK_APP_TOKEN=xapp-...
 SLACK_BOT_TOKEN=xoxb-...
+SLACK_CHANNEL_ID=C0CRWG0H1HA
+ALLOWED_USER_IDS=U0123456789
 EOF
+fi
 chmod 600 ~/.coloringbook-slack-bridge/.env
 ```
 

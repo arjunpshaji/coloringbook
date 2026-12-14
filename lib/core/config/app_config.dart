@@ -178,15 +178,10 @@ class AppConfig {
     return uri;
   }
 
-  static bool _isDisallowedHost(String host) {
-    if (host == 'localhost' ||
-        host == '::1' ||
-        host.endsWith('.localhost') ||
-        host.endsWith('.local') ||
-        host.endsWith('.internal')) {
-      return true;
-    }
-
+  /// Returns `true` if [address] is a loopback, link-local, unspecified,
+  /// or private IPv4/IPv6 literal.
+  static bool isDisallowedIpLiteral(String address) {
+    final host = address.trim().toLowerCase();
     // Reject IPv4 literals in loopback, link-local, unspecified, or RFC1918 ranges.
     final ipv4Match = RegExp(r'^(\d+)\.(\d+)\.(\d+)\.(\d+)$').firstMatch(host);
     if (ipv4Match != null) {
@@ -201,21 +196,35 @@ class AppConfig {
       if (a == 169 && b == 254) return true;
       if (a == 172 && b >= 16 && b <= 31) return true;
       if (a == 192 && b == 168) return true;
+      if (a >= 224) return true; // Multicast / reserved
+      return false;
     }
 
-    // Reject IPv6 private/link-local/loopback literals.
+    // Reject IPv6 private/link-local/loopback/IPv4-mapped literals.
     if (host.contains(':')) {
       final clean = host.replaceAll(RegExp(r'[\[\]]'), '');
       if (clean == '::' ||
           clean == '::1' ||
           clean.startsWith('fe80:') ||
           clean.startsWith('fc') ||
-          clean.startsWith('fd')) {
+          clean.startsWith('fd') ||
+          clean.startsWith('ff') ||
+          clean.startsWith('::ffff:')) {
         return true;
       }
     }
-
     return false;
+  }
+
+  static bool _isDisallowedHost(String host) {
+    if (host == 'localhost' ||
+        host == '::1' ||
+        host.endsWith('.localhost') ||
+        host.endsWith('.local') ||
+        host.endsWith('.internal')) {
+      return true;
+    }
+    return isDisallowedIpLiteral(host);
   }
 }
 

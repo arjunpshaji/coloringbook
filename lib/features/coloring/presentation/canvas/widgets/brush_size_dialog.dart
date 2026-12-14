@@ -53,21 +53,24 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 50,
-            height: 5,
+            width: 44,
+            height: 4,
             decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(3),
+              color: AppColors.dockBorder,
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            widget.isEraser ? 'Adjust Eraser Size' : 'Adjust Brush Size',
-            style: const TextStyle(
-              fontFamily: 'Fredoka',
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textHighEmphasisLight,
+          Semantics(
+            header: true,
+            child: Text(
+              widget.isEraser ? 'Adjust Eraser Size' : 'Adjust Brush Size',
+              style: const TextStyle(
+                fontFamily: 'Fredoka',
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textHighEmphasisLight,
+              ),
             ),
           ),
           const SizedBox(height: 14),
@@ -105,56 +108,78 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
             ),
           ),
           const SizedBox(height: 8),
-          Slider(
-            min: 4,
-            max: 50,
-            value: _tempWidth,
-            activeColor: AppColors.primary,
-            inactiveColor: AppColors.primaryLight,
-            onChanged: (v) {
-              HapticFeedback.selectionClick();
-              setState(() => _tempWidth = v);
-            },
+          Semantics(
+            label: widget.isEraser ? 'Eraser size' : 'Brush size',
+            child: Slider(
+              min: 4,
+              max: 50,
+              value: _tempWidth,
+              activeColor: AppColors.primary,
+              inactiveColor: AppColors.primaryLight,
+              semanticFormatterCallback: (v) => '${v.round()} pixels',
+              onChanged: (v) {
+                HapticFeedback.selectionClick();
+                setState(() => _tempWidth = v);
+              },
+            ),
           ),
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: _presets.map((preset) {
               final isSelected = (_tempWidth - preset.width).abs() < 0.5;
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => _tempWidth = preset.width);
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primaryVariantLight.withValues(alpha: 0.12)
-                        : Colors.transparent,
+              return Semantics(
+                button: true,
+                selected: isSelected,
+                label: '${preset.label}, ${preset.width.round()} pixels',
+                excludeSemantics: true,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isSelected
-                          ? AppColors.primaryVariantLight
-                          : AppColors.borderSide,
-                      width: isSelected ? 2 : 1,
-                    ),
-                  ),
-                  child: Text(
-                    '${preset.label}\n${preset.width.round()}px',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Fredoka',
-                      fontSize: 12,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w400,
-                      color: isSelected
-                          ? AppColors.primaryVariantLight
-                          : AppColors.textGrey,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _tempWidth = preset.width);
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primaryLight
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.controlBorderStrong,
+                            width: isSelected ? 2 : 1,
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '${preset.label}\n${preset.width.round()}px',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Fredoka',
+                              fontSize: 12,
+                              fontWeight:
+                                  isSelected ? FontWeight.w600 : FontWeight.w500,
+                              color: isSelected
+                                  ? AppColors.primaryVariantLight
+                                  : AppColors.textHighEmphasisLight,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -171,7 +196,7 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                     Navigator.pop(context);
                   },
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
+                    minimumSize: const Size.fromHeight(48),
                     side: const BorderSide(
                       color: AppColors.primaryVariantLight,
                       width: 1.5,
@@ -196,7 +221,7 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    minimumSize: const Size.fromHeight(46),
+                    minimumSize: const Size.fromHeight(48),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
