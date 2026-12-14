@@ -1,20 +1,22 @@
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
 import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/illustration_card_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:responsive_builder/responsive_builder.dart';
 
-/// Displays the exported 2048x2048 artwork PNG with Download, Share, and a
-/// Recently Saved Images grid.
+/// Displays the exported 2048x2048 artwork PNG with Download, Share, Done,
+/// and a Recently Saved grid styled in Dabble — Mulberry Press.
 class ColoredImagePreviewScreen extends StatefulWidget {
   final SavedArtwork artwork;
   final Uint8List? previewBytes;
   final ArtworkStorageRepository storageRepository;
   final GalleryExportService exportService;
   final ShareService shareService;
+  final StudioPreferences? studioPreferences;
   final ValueChanged<SavedArtwork> onOpenArtwork;
 
   const ColoredImagePreviewScreen({
@@ -24,6 +26,7 @@ class ColoredImagePreviewScreen extends StatefulWidget {
     required this.storageRepository,
     required this.exportService,
     required this.shareService,
+    this.studioPreferences,
     required this.onOpenArtwork,
   });
 
@@ -140,6 +143,11 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hairline =
+        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+
     return ResponsiveBuilder(
       builder: (context, sizing) {
         final isDesktop =
@@ -151,51 +159,79 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
             : _recentArtworks.take(3).toList();
 
         return Container(
-          decoration: const BoxDecoration(gradient: AppColors.screenGradient),
+          decoration: BoxDecoration(
+            gradient: isDark
+                ? AppColors.darkScreenGradient
+                : AppColors.screenGradient,
+          ),
           child: Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
               leading: IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
+                tooltip: 'Back to gallery',
+                icon: const Icon(Icons.close_rounded),
                 onPressed: () =>
                     Navigator.of(context).popUntil((route) => route.isFirst),
               ),
-              title: RichText(
-                text: const TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Colored ',
-                      style: TextStyle(
-                        fontFamily: 'Fredoka',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w300,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    TextSpan(
-                      text: 'Image Saved',
-                      style: TextStyle(
-                        fontFamily: 'Fredoka',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
+              title: Text(
+                'Save artwork',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 14),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: scheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          size: 15,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Preview saved',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
             body: SafeArea(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: isDesktop ? 600 : double.infinity,
+                      maxWidth: isDesktop ? 620 : 720,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        Text(
+                          widget.artwork.title,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'High-resolution export ready to download or share.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 16),
                         Center(
                           child: FractionallySizedBox(
                             widthFactor: isDesktop
@@ -209,17 +245,17 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
                                 clipBehavior: Clip.antiAlias,
                                 decoration: BoxDecoration(
                                   color: Colors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: AppColors.primary),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: hairline),
                                 ),
                                 child: _previewBytes != null
                                     ? Image.memory(
                                         _previewBytes!,
                                         fit: BoxFit.contain,
                                       )
-                                    : const Center(
+                                    : Center(
                                         child: CircularProgressIndicator(
-                                          color: AppColors.primary,
+                                          color: scheme.primary,
                                         ),
                                       ),
                               ),
@@ -234,12 +270,7 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
                                 onPressed:
                                     _isDownloading ? null : _downloadImage,
                                 style: ElevatedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(50),
-                                  backgroundColor: AppColors.primary,
-                                  foregroundColor: AppColors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
+                                  minimumSize: const Size.fromHeight(48),
                                 ),
                                 icon: const Icon(
                                   Icons.file_download_outlined,
@@ -247,70 +278,71 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
                                 ),
                                 label: Text(
                                   _isDownloading ? 'Saving...' : 'Download',
-                                  style: const TextStyle(
-                                    fontFamily: 'Fredoka',
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w500,
-                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Builder(
-                                builder: (btnContext) => ElevatedButton.icon(
+                                builder: (btnContext) => OutlinedButton.icon(
                                   onPressed: () => _shareImage(btnContext),
-                                  style: ElevatedButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(50),
-                                    backgroundColor: AppColors.primary,
-                                    foregroundColor: AppColors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(48),
                                   ),
-                                  icon: const Icon(Icons.share, size: 20),
-                                  label: const Text(
-                                    'Share',
-                                    style: TextStyle(
-                                      fontFamily: 'Fredoka',
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
+                                  icon: const Icon(Icons.share_outlined,
+                                      size: 20),
+                                  label: const Text('Share'),
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 24),
-                        if (_recentArtworks.isNotEmpty) ...[
-                          const Text(
-                            'Recently Saved Images',
-                            style: TextStyle(
-                              fontFamily: 'Fredoka',
-                              fontSize: 20,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.primary,
-                            ),
+                        const SizedBox(height: 10),
+                        OutlinedButton(
+                          onPressed: () => Navigator.of(context)
+                              .popUntil((route) => route.isFirst),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
                           ),
-                          const SizedBox(height: 12),
+                          child: const Text('Done'),
+                        ),
+                        const SizedBox(height: 28),
+                        if (_recentArtworks.isNotEmpty) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Recently saved',
+                                  style:
+                                      Theme.of(context).textTheme.titleLarge,
+                                ),
+                              ),
+                              if (_recentArtworks.length > 3)
+                                TextButton(
+                                  onPressed: () => setState(
+                                    () => _showAllColored = !_showAllColored,
+                                  ),
+                                  child: Text(
+                                    _showAllColored ? 'Show less' : 'See all',
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
                           GridView.builder(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             gridDelegate:
                                 SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: isDesktop
-                                  ? 3
-                                  : isTablet
-                                      ? 3
-                                      : 2,
-                              childAspectRatio: 0.85,
+                              crossAxisCount: isDesktop || isTablet ? 3 : 2,
+                              childAspectRatio: 0.8,
                             ),
                             itemCount: displayList.length,
                             itemBuilder: (_, index) {
                               final item = displayList[index];
                               return IllustrationCardWidget(
                                 title: item.title,
+                                subtitle: 'Saved artwork',
                                 svgAssetPath:
                                     item.isAssetSvg ? item.svgSource : null,
                                 previewBytes: _recentThumbBytes[item.id],
@@ -319,38 +351,7 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
                               );
                             },
                           ),
-                          if (_recentArtworks.length > 3)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Center(
-                                child: OutlinedButton(
-                                  onPressed: () => setState(
-                                    () => _showAllColored = !_showAllColored,
-                                  ),
-                                  style: OutlinedButton.styleFrom(
-                                    side: const BorderSide(
-                                      color: AppColors.primary,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    minimumSize: const Size(170, 46),
-                                  ),
-                                  child: Text(
-                                    _showAllColored
-                                        ? 'Show Less'
-                                        : 'Show More',
-                                    style: const TextStyle(
-                                      fontFamily: 'Fredoka',
-                                      fontSize: 15,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
                         ],
-                        const SizedBox(height: 24),
                       ],
                     ),
                   ),

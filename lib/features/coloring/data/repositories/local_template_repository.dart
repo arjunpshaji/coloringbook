@@ -24,6 +24,9 @@ class LocalTemplateRepository implements TemplateRepository {
       svgSource: AppAssets.penguinPage,
       tagIds: [1, 4],
       difficulty: 'Medium',
+      categoryLabel: 'Animals',
+      estimatedMinutes: 20,
+      description: 'Crisp layered penguin linework ideal for soft brush fades.',
     ),
     ColoringTemplate(
       id: 'rocket_adventure',
@@ -31,6 +34,9 @@ class LocalTemplateRepository implements TemplateRepository {
       svgSource: AppAssets.rocketPage,
       tagIds: [3],
       difficulty: 'Easy',
+      categoryLabel: 'Space',
+      estimatedMinutes: 15,
+      description: 'Stars, rings, and a retro spacecraft ready for bold fills.',
     ),
     ColoringTemplate(
       id: 'happy_butterfly',
@@ -38,6 +44,9 @@ class LocalTemplateRepository implements TemplateRepository {
       svgSource: AppAssets.butterflyPage,
       tagIds: [1, 2],
       difficulty: 'Medium',
+      categoryLabel: 'Nature',
+      estimatedMinutes: 18,
+      description: 'Symmetrical butterfly wings surrounded by botanical blooms.',
     ),
     ColoringTemplate(
       id: 'sunny_sailboat',
@@ -45,6 +54,9 @@ class LocalTemplateRepository implements TemplateRepository {
       svgSource: AppAssets.sailboatPage,
       tagIds: [4, 2],
       difficulty: 'Easy',
+      categoryLabel: 'Ocean',
+      estimatedMinutes: 12,
+      description: 'Calm rolling waves, crisp sails, and coastal skies.',
     ),
     ColoringTemplate(
       id: 'friendly_dino',
@@ -52,6 +64,9 @@ class LocalTemplateRepository implements TemplateRepository {
       svgSource: AppAssets.dinoPage,
       tagIds: [1, 2],
       difficulty: 'Easy',
+      categoryLabel: 'Animals',
+      estimatedMinutes: 15,
+      description: 'Gentle prehistoric companion framed by ferns and clouds.',
     ),
     ColoringTemplate(
       id: 'cozy_house',
@@ -59,6 +74,9 @@ class LocalTemplateRepository implements TemplateRepository {
       svgSource: AppAssets.housePage,
       tagIds: [5, 2],
       difficulty: 'Easy',
+      categoryLabel: 'Home',
+      estimatedMinutes: 15,
+      description: 'Warm garden cottage with chimney tiles and timber beams.',
     ),
     ColoringTemplate(
       id: 'sweet_cupcake',
@@ -66,6 +84,9 @@ class LocalTemplateRepository implements TemplateRepository {
       svgSource: AppAssets.cupcakePage,
       tagIds: [6],
       difficulty: 'Easy',
+      categoryLabel: 'Food',
+      estimatedMinutes: 10,
+      description: 'Swirled frosting, cherry topper, and playful sprinkles.',
     ),
   ];
 

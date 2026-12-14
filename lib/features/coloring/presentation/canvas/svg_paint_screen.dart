@@ -8,6 +8,7 @@ import 'package:coloring_book_app/core/config/app_config.dart';
 import 'package:coloring_book_app/core/config/network_guard.dart';
 import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
 import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
@@ -37,6 +38,7 @@ class SvgPaintScreen extends StatefulWidget {
   final ArtworkStorageRepository storageRepository;
   final GalleryExportService exportService;
   final ShareService shareService;
+  final StudioPreferences? studioPreferences;
 
   @visibleForTesting
   static Future<String> Function(String url)? debugSvgFetcher;
@@ -48,6 +50,7 @@ class SvgPaintScreen extends StatefulWidget {
     required this.storageRepository,
     required this.exportService,
     required this.shareService,
+    this.studioPreferences,
   });
 
   @override
@@ -1283,6 +1286,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
             storageRepository: widget.storageRepository,
             exportService: widget.exportService,
             shareService: widget.shareService,
+            studioPreferences: widget.studioPreferences,
             onOpenArtwork: (selectedArtwork) {
               Navigator.pushReplacement(
                 context,
@@ -1298,6 +1302,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                     storageRepository: widget.storageRepository,
                     exportService: widget.exportService,
                     shareService: widget.shareService,
+                    studioPreferences: widget.studioPreferences,
                   ),
                 ),
               );
@@ -1742,19 +1747,26 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         final isTablet =
             sizingInformation.deviceScreenType == DeviceScreenType.tablet;
 
-        return PopScope(
-          canPop: !_isSavingArtwork && !_canSaveArtwork,
-          onPopInvokedWithResult: (didPop, result) async {
-            if (didPop || _isSavingArtwork) return;
-            final shouldExit = await _showExitDialog();
-            if (shouldExit && context.mounted) {
-              Navigator.of(context).pop();
-            }
-          },
-          child: Container(
-            decoration: const BoxDecoration(
-              gradient: AppColors.canvasDeskGradient,
-            ),
+          final paperColor = widget.studioPreferences?.paperGrain.paperColor ??
+              AppColors.canvasDeskBottom;
+
+          return PopScope(
+            canPop: !_isSavingArtwork && !_canSaveArtwork,
+            onPopInvokedWithResult: (didPop, result) async {
+              if (didPop || _isSavingArtwork) return;
+              final shouldExit = await _showExitDialog();
+              if (shouldExit && context.mounted) {
+                Navigator.of(context).pop();
+              }
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [AppColors.canvasDeskTop, paperColor],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
             child: OrientationBuilder(
               builder: (context, orientation) {
                 final isLandscape = orientation == Orientation.landscape;
@@ -1888,6 +1900,74 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                                           ),
                                         ),
                                       ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (_isSavingArtwork)
+                              Semantics(
+                                container: true,
+                                liveRegion: true,
+                                label: 'Saving artwork',
+                                child: Container(
+                                  color: AppColors.black.withValues(alpha: 0.28),
+                                  child: Center(
+                                    child: Container(
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 28,
+                                      ),
+                                      padding: const EdgeInsets.all(24),
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 340),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surfaceLight,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: AppColors.outlineVariant,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 52,
+                                            height: 52,
+                                            decoration: const BoxDecoration(
+                                              color: AppColors.primaryLight,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            padding: const EdgeInsets.all(14),
+                                            child:
+                                                const CircularProgressIndicator(
+                                              strokeWidth: 2.6,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 16),
+                                          Text(
+                                            'Saving ${widget.template.title}',
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontFamily: 'Fredoka',
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors
+                                                  .textHighEmphasisLight,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          const Text(
+                                            'Flattening layers and exporting high-resolution artwork.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 13,
+                                              color: AppColors
+                                                  .textMediumEmphasisLight,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),

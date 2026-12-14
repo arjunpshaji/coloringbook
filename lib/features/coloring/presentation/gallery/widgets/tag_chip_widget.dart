@@ -1,8 +1,8 @@
 import 'package:coloring_book_app/core/theme/app_colors.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
-/// Filter chip for template tags on the Gallery screen.
+/// Tactile pill filter chip aligned with the Dabble — Mulberry Press design system.
 class TagChipWidget extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -17,35 +17,49 @@ class TagChipWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : AppColors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : Colors.grey.shade300,
-            width: 1,
-          ),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Fredoka',
-              color: isSelected ? AppColors.white : Colors.black87,
-              fontSize: 14,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final unselectedBg =
+        isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
+    final borderColor = isSelected
+        ? scheme.primary
+        : (isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant);
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: '$label filter',
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 40),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: isSelected ? scheme.primary : unselectedBg,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: borderColor, width: 1),
             ),
-            overflow: TextOverflow.ellipsis,
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  color: isSelected ? scheme.onPrimary : scheme.onSurface,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ),
         ),
       ),

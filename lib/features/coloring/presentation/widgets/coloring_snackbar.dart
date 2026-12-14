@@ -161,14 +161,7 @@ class ColoringSnackbarCardWidget extends StatelessWidget {
       };
 
   Color get _background => Color.alphaBlend(
-        switch (type) {
-          ColoringSnackbarType.success => AppColors.toolGreen,
-          ColoringSnackbarType.error => AppColors.toolRed,
-          ColoringSnackbarType.warning => AppColors.toolOrange,
-          ColoringSnackbarType.info => AppColors.primaryColorLight,
-          ColoringSnackbarType.loading => AppColors.primaryColorLight,
-        }
-            .withValues(alpha: 0.46),
+        _accent.withValues(alpha: 0.14),
         AppColors.white,
       );
 

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
 import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
@@ -15,12 +16,20 @@ class ColoredImagesScreen extends StatefulWidget {
   final ArtworkStorageRepository storageRepository;
   final GalleryExportService exportService;
   final ShareService shareService;
+  final StudioPreferences? studioPreferences;
+  final bool embeddedInShell;
+  final ValueNotifier<int>? refreshTrigger;
+  final VoidCallback? onLibraryChanged;
 
   const ColoredImagesScreen({
     super.key,
     required this.storageRepository,
     required this.exportService,
     required this.shareService,
+    this.studioPreferences,
+    this.embeddedInShell = false,
+    this.refreshTrigger,
+    this.onLibraryChanged,
   });
 
   @override
@@ -35,11 +44,27 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
   @override
   void initState() {
     super.initState();
+    widget.refreshTrigger?.addListener(_loadArtworks);
     _loadArtworks();
   }
 
+  @override
+  void didUpdateWidget(covariant ColoredImagesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTrigger != widget.refreshTrigger) {
+      oldWidget.refreshTrigger?.removeListener(_loadArtworks);
+      widget.refreshTrigger?.addListener(_loadArtworks);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.refreshTrigger?.removeListener(_loadArtworks);
+    super.dispose();
+  }
+
   Future<void> _loadArtworks() async {
-    setState(() => _isLoading = true);
+    if (mounted) setState(() => _isLoading = true);
     final items = await widget.storageRepository.listArtworks();
     final thumbEntries = await Future.wait(
       items.map((item) async {
@@ -62,18 +87,19 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
   }
 
   Future<void> _deleteArtwork(SavedArtwork artwork) async {
+    final scheme = Theme.of(context).colorScheme;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
+        backgroundColor: scheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
           'Delete Creation?',
-          style: TextStyle(fontFamily: 'Fredoka', fontWeight: FontWeight.w600),
+          style: Theme.of(ctx).textTheme.titleLarge,
         ),
         content: Text(
           'Remove "${artwork.title}" from your saved creations?',
-          style: const TextStyle(fontFamily: 'Inter'),
+          style: Theme.of(ctx).textTheme.bodyMedium,
         ),
         actions: [
           TextButton(
@@ -109,6 +135,7 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
       type: ColoringSnackbarType.info,
     );
     await _loadArtworks();
+    widget.onLibraryChanged?.call();
   }
 
   Future<void> _openArtwork(SavedArtwork artwork) async {
@@ -126,14 +153,19 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
           storageRepository: widget.storageRepository,
           exportService: widget.exportService,
           shareService: widget.shareService,
+          studioPreferences: widget.studioPreferences,
         ),
       ),
     );
     await _loadArtworks();
+    widget.onLibraryChanged?.call();
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return ResponsiveBuilder(
       builder: (context, sizing) {
         final crossAxisCount = switch (sizing.deviceScreenType) {
@@ -143,39 +175,52 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
         };
 
         return Container(
-          decoration: const BoxDecoration(gradient: AppColors.screenGradient),
+          decoration: BoxDecoration(
+            gradient: isDark
+                ? AppColors.darkScreenGradient
+                : AppColors.screenGradient,
+          ),
           child: Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
-              title: RichText(
-                text: const TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'My ',
-                      style: TextStyle(
-                        fontFamily: 'Fredoka',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w300,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    TextSpan(
-                      text: 'Creations',
-                      style: TextStyle(
-                        fontFamily: 'Fredoka',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
+              title: Text(
+                'My creations',
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
+              actions: [
+                if (_artworks.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${_artworks.length} saved',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: scheme.onSecondaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             body: SafeArea(
+              top: false,
               child: _isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: AppColors.primary),
+                  ? Center(
+                      child: CircularProgressIndicator(color: scheme.primary),
                     )
                   : _artworks.isEmpty
                       ? Center(
@@ -186,45 +231,37 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
                               children: [
                                 Icon(
                                   Icons.palette_outlined,
-                                  size: 64,
-                                  color: AppColors.primary.withValues(alpha: 0.4),
+                                  size: 60,
+                                  color: scheme.primary.withValues(alpha: 0.45),
                                 ),
                                 const SizedBox(height: 12),
-                                const Text(
+                                Text(
                                   'No Saved Creations Yet',
-                                  style: TextStyle(
-                                    fontFamily: 'Fredoka',
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textHighEmphasisLight,
-                                  ),
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
                                 const SizedBox(height: 6),
-                                const Text(
-                                  'Pick any coloring page from the gallery and tap Save to see your finished art here!',
+                                Text(
+                                  'Pick any coloring page from the gallery and tap Save to see your finished art here.',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    color: AppColors.textGrey,
-                                  ),
+                                  style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                               ],
                             ),
                           ),
                         )
                       : GridView.builder(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(10),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: crossAxisCount,
-                            childAspectRatio: 0.85,
+                            childAspectRatio: 0.78,
                           ),
                           itemCount: _artworks.length,
                           itemBuilder: (_, index) {
                             final item = _artworks[index];
                             return IllustrationCardWidget(
                               title: item.title,
+                              subtitle: 'Tap to resume',
                               svgAssetPath:
                                   item.isAssetSvg ? item.svgSource : null,
                               previewBytes: _thumbs[item.id],

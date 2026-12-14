@@ -1,8 +1,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_tag.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -13,17 +13,20 @@ import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/illustration_card_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/tag_chip_widget.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:responsive_builder/responsive_builder.dart';
 import 'package:shimmer/shimmer.dart';
 
-/// Main coloring book gallery with tag chips, favorites filter, pagination,
-/// and local saved artwork status badges.
+/// Coloring gallery with tag filter pills, favorites toggle, pagination,
+/// and saved status badges styled in Dabble — Mulberry Press.
 class GalleryScreen extends StatefulWidget {
   final TemplateRepository templateRepository;
   final ArtworkStorageRepository storageRepository;
   final GalleryExportService exportService;
   final ShareService shareService;
+  final StudioPreferences? studioPreferences;
+  final bool embeddedInShell;
+  final ValueNotifier<int>? refreshTrigger;
+  final VoidCallback? onLibraryChanged;
 
   const GalleryScreen({
     super.key,
@@ -31,6 +34,10 @@ class GalleryScreen extends StatefulWidget {
     required this.storageRepository,
     required this.exportService,
     required this.shareService,
+    this.studioPreferences,
+    this.embeddedInShell = false,
+    this.refreshTrigger,
+    this.onLibraryChanged,
   });
 
   @override
@@ -52,11 +59,27 @@ class _GalleryScreenState extends State<GalleryScreen> {
   @override
   void initState() {
     super.initState();
+    widget.refreshTrigger?.addListener(_loadAll);
     _loadAll();
   }
 
+  @override
+  void didUpdateWidget(covariant GalleryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTrigger != widget.refreshTrigger) {
+      oldWidget.refreshTrigger?.removeListener(_loadAll);
+      widget.refreshTrigger?.addListener(_loadAll);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.refreshTrigger?.removeListener(_loadAll);
+    super.dispose();
+  }
+
   Future<void> _loadAll() async {
-    setState(() => _isLoading = true);
+    if (mounted) setState(() => _isLoading = true);
     final tagsFuture = widget.templateRepository.getTags();
     final favsFuture = widget.templateRepository.getFavoriteIds();
     final templatesFuture = widget.templateRepository.getTemplates(
@@ -112,6 +135,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
     final updated = await widget.templateRepository.toggleFavorite(templateId);
     if (!mounted) return;
     setState(() => _favoriteIds = updated);
+    widget.onLibraryChanged?.call();
   }
 
   Future<void> _openCanvas(ColoringTemplate template) async {
@@ -125,10 +149,12 @@ class _GalleryScreenState extends State<GalleryScreen> {
           storageRepository: widget.storageRepository,
           exportService: widget.exportService,
           shareService: widget.shareService,
+          studioPreferences: widget.studioPreferences,
         ),
       ),
     );
     await _loadAll();
+    widget.onLibraryChanged?.call();
   }
 
   Future<void> _openCreations() async {
@@ -139,14 +165,21 @@ class _GalleryScreenState extends State<GalleryScreen> {
           storageRepository: widget.storageRepository,
           exportService: widget.exportService,
           shareService: widget.shareService,
+          studioPreferences: widget.studioPreferences,
         ),
       ),
     );
     await _loadAll();
+    widget.onLibraryChanged?.call();
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hairline =
+        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+
     return ResponsiveBuilder(
       builder: (context, sizing) {
         final deviceType = sizing.deviceScreenType;
@@ -176,33 +209,17 @@ class _GalleryScreenState extends State<GalleryScreen> {
             .toList(growable: false);
 
         return Container(
-          decoration: const BoxDecoration(gradient: AppColors.screenGradient),
+          decoration: BoxDecoration(
+            gradient: isDark
+                ? AppColors.darkScreenGradient
+                : AppColors.screenGradient,
+          ),
           child: Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
-              title: RichText(
-                text: const TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Coloring ',
-                      style: TextStyle(
-                        fontFamily: 'Fredoka',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w300,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    TextSpan(
-                      text: 'Images',
-                      style: TextStyle(
-                        fontFamily: 'Fredoka',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
+              title: Text(
+                'Coloring gallery',
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
               actions: [
                 IconButton(
@@ -219,54 +236,62 @@ class _GalleryScreenState extends State<GalleryScreen> {
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
                     color: _favoritesOnly
-                        ? AppColors.toolRed
-                        : AppColors.primary,
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: IconButton(
-                    tooltip: 'My Creations',
-                    onPressed: _openCreations,
-                    icon: Badge(
-                      isLabelVisible: _savedByTemplate.isNotEmpty,
-                      label: Text('${_savedByTemplate.length}'),
-                      backgroundColor: AppColors.primary,
-                      child: SvgPicture.asset(
-                        AppAssets.myDownloadsIcon,
-                        width: 26,
-                        height: 26,
-                        colorFilter: const ColorFilter.mode(
-                          AppColors.primary,
-                          BlendMode.srcIn,
+                if (!widget.embeddedInShell)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: IconButton(
+                      tooltip: 'My Creations',
+                      onPressed: _openCreations,
+                      icon: Badge(
+                        isLabelVisible: _savedByTemplate.isNotEmpty,
+                        label: Text('${_savedByTemplate.length}'),
+                        backgroundColor: scheme.primary,
+                        child: Icon(
+                          Icons.collections_bookmark_outlined,
+                          color: scheme.primary,
                         ),
                       ),
                     ),
-                  ),
-                ),
+                  )
+                else
+                  const SizedBox(width: 8),
               ],
             ),
             body: SafeArea(
+              top: false,
               child: RefreshIndicator(
-                color: AppColors.primary,
+                color: scheme.primary,
                 onRefresh: _loadAll,
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Text(
+                          'Pick a clean line drawing to start coloring.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    ),
                     SliverToBoxAdapter(
                       child: SizedBox(
                         height: 52,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
+                            horizontal: 16,
+                            vertical: 4,
                           ),
                           children: [
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
                               child: TagChipWidget(
-                                label: 'All',
+                                label: 'All pages',
                                 isSelected: _selectedTagIds.isEmpty,
                                 onTap: () {
                                   setState(() => _selectedTagIds.clear());
@@ -298,17 +323,20 @@ class _GalleryScreenState extends State<GalleryScreen> {
                     ),
                     if (_isLoading)
                       SliverPadding(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(10),
                         sliver: SliverGrid(
                           delegate: SliverChildBuilderDelegate(
                             (_, _) => Shimmer.fromColors(
-                              baseColor: Colors.grey.shade200,
-                              highlightColor: Colors.white,
+                              baseColor: isDark
+                                  ? AppColors.darkSurfaceContainerHigh
+                                  : AppColors.surfaceContainer,
+                              highlightColor: scheme.surface,
                               child: Container(
                                 margin: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: scheme.surface,
                                   borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: hairline),
                                 ),
                               ),
                             ),
@@ -317,7 +345,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: crossAxisCount,
-                            childAspectRatio: 0.85,
+                            childAspectRatio: 0.78,
                           ),
                         ),
                       )
@@ -332,20 +360,15 @@ class _GalleryScreenState extends State<GalleryScreen> {
                               children: [
                                 Icon(
                                   Icons.filter_none_rounded,
-                                  size: 56,
-                                  color: AppColors.primary.withValues(alpha: 0.4),
+                                  size: 52,
+                                  color: scheme.primary.withValues(alpha: 0.45),
                                 ),
                                 const SizedBox(height: 12),
                                 Text(
                                   _favoritesOnly
                                       ? 'No favorite coloring pages yet'
                                       : 'No coloring pages match these tags',
-                                  style: const TextStyle(
-                                    fontFamily: 'Fredoka',
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.textHighEmphasisLight,
-                                  ),
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
                               ],
                             ),
@@ -365,6 +388,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
                               final savedThumb = _savedThumbs[template.id];
                               return IllustrationCardWidget(
                                 title: template.title,
+                                subtitle: template.categoryLabel,
+                                metaLabel: '${template.estimatedMinutes}m',
                                 svgAssetPath: template.isAssetSvg
                                     ? template.svgSource
                                     : null,
@@ -383,7 +408,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: crossAxisCount,
-                            childAspectRatio: 0.85,
+                            childAspectRatio: 0.78,
                           ),
                         ),
                       ),

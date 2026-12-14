@@ -164,13 +164,13 @@ class _DrawingToolsAndPaletteWidgetState
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 10),
       decoration: BoxDecoration(
         color: AppColors.dockSurface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.dockBorder),
         boxShadow: [
           BoxShadow(
-            color: AppColors.onPrimaryLight.withValues(alpha: 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
+            color: AppColors.black.withValues(alpha: 0.05),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -405,7 +405,7 @@ class _DrawingToolsAndPaletteWidgetState
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
                       color: isSelected
-                          ? AppColors.primaryVariantLight
+                          ? AppColors.primary
                           : AppColors.textHighEmphasisLight,
                     ),
                   ),
@@ -752,7 +752,7 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
                                           ? FontWeight.w600
                                           : FontWeight.w500,
                                       color: isSelected
-                                          ? AppColors.primaryVariantLight
+                                          ? AppColors.primary
                                           : AppColors.textHighEmphasisLight,
                                     ),
                                   ),
@@ -924,10 +924,10 @@ double _contrastRatio(Color a, Color b) {
 }
 
 Color _resolveToolAccent(Color brushColor) {
-  // Effective light background of the selected tool chip (#F1EFFE).
-  const selectedBg = Color(0xFFF1EFFE);
+  // Effective light background of the selected tool chip (#FFF0F5).
+  const selectedBg = Color(0xFFFFF0F5);
   if (_contrastRatio(brushColor, selectedBg) < 3.0) {
-    return AppColors.primaryVariantLight;
+    return AppColors.primary;
   }
   return brushColor;
 }
@@ -1046,9 +1046,10 @@ class _BrushSizePill extends StatelessWidget {
                     Text(
                       compact ? '$displayWidth' : '$displayWidth px',
                       style: const TextStyle(
-                        fontFamily: 'Fredoka',
+                        fontFamily: 'Inter',
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
                         color: AppColors.textHighEmphasisLight,
                       ),
                     ),
