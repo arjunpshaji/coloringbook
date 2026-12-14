@@ -6,7 +6,6 @@ import 'dart:ui' as ui;
 
 import 'package:coloring_book_app/core/config/app_config.dart';
 import 'package:coloring_book_app/core/config/network_guard.dart';
-import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
@@ -24,7 +23,6 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_drawing/path_drawing.dart';
 import 'package:responsive_builder/responsive_builder.dart';
@@ -96,7 +94,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   Color _brushColor = const Color(0xFF1E88E5);
   double _brushWidth = 16.0;
   String _selectedTool = 'bucket_fill';
-  int? _selectedPattern;
   bool _panMode = false;
 
   final List<CanvasAction> _undoStack = [];
@@ -752,14 +749,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
       'pencil' => 'normal',
       'brush' => 'brush',
       'glitter' => 'glitter',
-      'pattern_1' => 'pattern_1',
-      'pattern_2' => 'pattern_2',
-      'pattern_3' => 'pattern_3',
-      'pattern_4' => 'pattern_4',
-      'pattern_5' => 'pattern_5',
-      'pattern_6' => 'pattern_6',
-      'pattern_7' => 'pattern_7',
-      'pattern_8' => 'pattern_8',
       _ => 'normal',
     };
 
@@ -868,8 +857,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
   // ---- Smart Save Enable & Blank Detection ----
 
-  bool _strokeRendersVisibly(Stroke s) =>
-      s.points.length >= 2 || s.toolType.startsWith('pattern');
+  bool _strokeRendersVisibly(Stroke s) => s.points.length >= 2;
 
   bool _isEraserStroke(Stroke s) => s.toolType == 'eraser';
 
@@ -1208,13 +1196,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     if (_isSavingArtwork) return;
     setState(() => _isSavingArtwork = true);
     HapticFeedback.lightImpact();
-
-    ColoringSnackbar.show(
-      context,
-      message: 'Saving your artwork...',
-      type: ColoringSnackbarType.loading,
-      duration: const Duration(seconds: 20),
-    );
 
     try {
       final strokeLayer = await _renderStrokeLayerPng();
@@ -1558,111 +1539,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
     }
   }
 
-  void _showPatternPicker(ValueChanged<int> onPatternSelected) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.dockSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => OrientationBuilder(
-        builder: (ctx, orientation) {
-          final isLandscape = orientation == Orientation.landscape;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              14,
-              20,
-              MediaQuery.of(ctx).padding.bottom + 24,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.dockBorder,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Semantics(
-                  header: true,
-                  child: const Text(
-                    'Select Pattern',
-                    style: TextStyle(
-                      fontFamily: 'Fredoka',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textHighEmphasisLight,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: isLandscape ? 8 : 4,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 1,
-                  ),
-                  itemCount: AppAssets.patternIcons.length,
-                  itemBuilder: (_, index) {
-                    final isSelected = _selectedPattern == index;
-                    return Semantics(
-                      button: true,
-                      selected: isSelected,
-                      label: 'Pattern ${index + 1}',
-                      excludeSemantics: true,
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            Navigator.pop(ctx);
-                            onPatternSelected(index);
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primaryLight
-                                  : AppColors.controlSurface,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : AppColors.controlBorderStrong,
-                                width: isSelected ? 2 : 1,
-                              ),
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: SvgPicture.asset(
-                                AppAssets.patternIcons[index],
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   void _onToolSelected(String tool) {
     switch (tool) {
       case 'eraser':
@@ -1688,15 +1564,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         break;
       case 'bucket_fill':
         setState(() => _selectedTool = tool);
-        break;
-      case 'pattern':
-        _brushWidth = 10;
-        _showPatternPicker((index) {
-          setState(() {
-            _selectedPattern = index;
-            _selectedTool = 'pattern_${index + 1}';
-          });
-        });
         break;
     }
   }
@@ -1809,8 +1676,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                                                     isDesktop: isDesktop,
                                                     selectedColor: _brushColor,
                                                     brushWidth: _brushWidth,
-                                                    selectedPatternIndex:
-                                                        _selectedPattern,
                                                     onToolSelected:
                                                         _onToolSelected,
                                                     onWidthAdjustment: () =>
@@ -1851,8 +1716,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                                                     selectedColor: _brushColor,
                                                     isDesktop: isDesktop,
                                                     brushWidth: _brushWidth,
-                                                    selectedPatternIndex:
-                                                        _selectedPattern,
                                                     onToolSelected:
                                                         _onToolSelected,
                                                     onColorSelected: (color) =>
@@ -1905,71 +1768,12 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                                 ),
                               ),
                             if (_isSavingArtwork)
-                              Semantics(
-                                container: true,
-                                liveRegion: true,
-                                label: 'Saving artwork',
-                                child: Container(
-                                  color: AppColors.black.withValues(alpha: 0.28),
-                                  child: Center(
-                                    child: Container(
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 28,
-                                      ),
-                                      padding: const EdgeInsets.all(24),
-                                      constraints:
-                                          const BoxConstraints(maxWidth: 340),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceLight,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color: AppColors.outlineVariant,
-                                        ),
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 52,
-                                            height: 52,
-                                            decoration: const BoxDecoration(
-                                              color: AppColors.primaryLight,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            padding: const EdgeInsets.all(14),
-                                            child:
-                                                const CircularProgressIndicator(
-                                              strokeWidth: 2.6,
-                                              color: AppColors.primary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 16),
-                                          Text(
-                                            'Saving ${widget.template.title}',
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontFamily: 'Fredoka',
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.w600,
-                                              color: AppColors
-                                                  .textHighEmphasisLight,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          const Text(
-                                            'Flattening layers and exporting high-resolution artwork.',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 13,
-                                              color: AppColors
-                                                  .textMediumEmphasisLight,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                              _SavingArtworkOverlay(
+                                title: widget.template.title,
+                                artworkPreview: _buildExportWidget(
+                                  size: 232,
+                                  includeStrokes: true,
+                                  includeWatermark: false,
                                 ),
                               ),
                           ],
@@ -2734,4 +2538,225 @@ class _StudioDotGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StudioDotGridPainter oldDelegate) => false;
+}
+
+class _SavingArtworkOverlay extends StatelessWidget {
+  final String title;
+  final Widget artworkPreview;
+
+  const _SavingArtworkOverlay({
+    required this.title,
+    required this.artworkPreview,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface =
+        isDark ? AppColors.darkBackground : AppColors.backgroundLight;
+    final cardSurface =
+        isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
+    final hairline =
+        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Saving $title',
+      child: Material(
+        color: surface,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: surface.withValues(alpha: 0.94),
+                  border: Border(bottom: BorderSide(color: hairline)),
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 40),
+                    Expanded(
+                      child: Text(
+                        'Save artwork',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    const SizedBox(width: 40),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 248,
+                          height: 248,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: cardSurface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: hairline),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.black.withValues(alpha: 0.08),
+                                blurRadius: 18,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                FittedBox(
+                                  fit: BoxFit.contain,
+                                  child: artworkPreview,
+                                ),
+                                BackdropFilter(
+                                  filter: ui.ImageFilter.blur(
+                                    sigmaX: 3.5,
+                                    sigmaY: 3.5,
+                                  ),
+                                  child: Container(
+                                    color: surface.withValues(alpha: 0.72),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        SizedBox(
+                                          width: 60,
+                                          height: 60,
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              SizedBox(
+                                                width: 60,
+                                                height: 60,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 3,
+                                                  color: scheme.primary,
+                                                ),
+                                              ),
+                                              Icon(
+                                                Icons.brush_rounded,
+                                                size: 24,
+                                                color: scheme.primary,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: cardSurface,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(color: hairline),
+                                          ),
+                                          child: Text(
+                                            'Flattening layers',
+                                            style: TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                              color: scheme.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            _PaletteDot(AppColors.primary),
+                                            SizedBox(width: 5),
+                                            _PaletteDot(AppColors.secondary),
+                                            SizedBox(width: 5),
+                                            _PaletteDot(AppColors.tertiary),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Saving $title',
+                                textAlign: TextAlign.center,
+                                style:
+                                    Theme.of(context).textTheme.headlineSmall,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Preserving pigment texture and crisp ink outlines at high resolution.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              const SizedBox(height: 16),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  minHeight: 6,
+                                  backgroundColor: isDark
+                                      ? AppColors.darkSurfaceContainerHigh
+                                      : AppColors.surfaceContainer,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    scheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaletteDot extends StatelessWidget {
+  final Color color;
+
+  const _PaletteDot(this.color);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 6,
+      height: 6,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
 }

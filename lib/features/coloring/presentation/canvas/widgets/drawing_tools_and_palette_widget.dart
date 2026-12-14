@@ -4,7 +4,6 @@ import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Dock / rails containing the 7 coloring tools, brush size shortcut,
@@ -20,7 +19,6 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
   final VoidCallback onWidthAdjustment;
   final bool isDesktop;
   final double? brushWidth;
-  final int? selectedPatternIndex;
 
   const DrawingToolsAndPaletteWidget({
     super.key,
@@ -31,7 +29,6 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
     required this.onWidthAdjustment,
     this.isDesktop = false,
     this.brushWidth,
-    this.selectedPatternIndex,
   });
 
   static const List<({String name, String label, String icon})> tools = [
@@ -40,7 +37,6 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
     (name: 'pencil', label: 'Pencil', icon: AppAssets.pencilIcon),
     (name: 'brush', label: 'Brush', icon: AppAssets.brushIcon),
     (name: 'glitter', label: 'Glitter', icon: AppAssets.glitterIcon),
-    (name: 'pattern', label: 'Pattern', icon: AppAssets.patternIcon),
     (name: 'marker', label: 'Marker', icon: AppAssets.markerIcon),
   ];
 
@@ -288,8 +284,7 @@ class _DrawingToolsAndPaletteWidgetState
   }
 
   Widget _buildToolButton(({String name, String label, String icon}) tool) {
-    final isSelected = widget.selectedTool == tool.name ||
-        (tool.name == 'pattern' && widget.selectedTool.startsWith('pattern'));
+    final isSelected = widget.selectedTool == tool.name;
     final activeAccent = tool.name == 'eraser'
         ? AppColors.primary
         : _resolveToolAccent(_selectedShadeColor);
@@ -365,35 +360,6 @@ class _DrawingToolsAndPaletteWidgetState
                           ),
                         ),
                       ),
-                      if (tool.name == 'pattern' &&
-                          isSelected &&
-                          widget.selectedPatternIndex != null &&
-                          widget.selectedPatternIndex! >= 0 &&
-                          widget.selectedPatternIndex! <
-                              AppAssets.patternIcons.length)
-                        Positioned(
-                          top: -3,
-                          right: -5,
-                          child: Container(
-                            width: 15,
-                            height: 15,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppColors.white,
-                              border: Border.all(
-                                color: AppColors.primary,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: ClipOval(
-                              child: SvgPicture.asset(
-                                AppAssets
-                                    .patternIcons[widget.selectedPatternIndex!],
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -546,7 +512,6 @@ class LandscapeToolRail extends StatefulWidget {
   final bool isDesktop;
   final Color? selectedColor;
   final double? brushWidth;
-  final int? selectedPatternIndex;
 
   const LandscapeToolRail({
     super.key,
@@ -556,7 +521,6 @@ class LandscapeToolRail extends StatefulWidget {
     this.isDesktop = false,
     this.selectedColor,
     this.brushWidth,
-    this.selectedPatternIndex,
   });
 
   @override
@@ -633,9 +597,7 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
                 physics: const BouncingScrollPhysics(),
                 child: Column(
                   children: DrawingToolsAndPaletteWidget.tools.map((tool) {
-                    final isSelected = widget.selectedTool == tool.name ||
-                        (tool.name == 'pattern' &&
-                            widget.selectedTool.startsWith('pattern'));
+                    final isSelected = widget.selectedTool == tool.name;
                     final sizeHint = isSelected && tool.name != 'bucket_fill'
                         ? (widget.isDesktop
                             ? 'Double tap to adjust size'
@@ -698,48 +660,13 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
                               ),
                               child: Column(
                                 children: [
-                                  Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      _ToolIconGlyph(
-                                        toolName: tool.name,
-                                        isSelected: isSelected,
-                                        accentColor: tool.name == 'eraser'
-                                            ? AppColors.primary
-                                            : activeAccent,
-                                        size: 22,
-                                      ),
-                                      if (tool.name == 'pattern' &&
-                                          isSelected &&
-                                          widget.selectedPatternIndex != null &&
-                                          widget.selectedPatternIndex! >= 0 &&
-                                          widget.selectedPatternIndex! <
-                                              AppAssets.patternIcons.length)
-                                        Positioned(
-                                          top: -3,
-                                          right: -6,
-                                          child: Container(
-                                            width: 13,
-                                            height: 13,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: AppColors.white,
-                                              border: Border.all(
-                                                color: AppColors.primary,
-                                                width: 1.5,
-                                              ),
-                                            ),
-                                            child: ClipOval(
-                                              child: SvgPicture.asset(
-                                                AppAssets.patternIcons[
-                                                    widget
-                                                        .selectedPatternIndex!],
-                                                fit: BoxFit.cover,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
+                                  _ToolIconGlyph(
+                                    toolName: tool.name,
+                                    isSelected: isSelected,
+                                    accentColor: tool.name == 'eraser'
+                                        ? AppColors.primary
+                                        : activeAccent,
+                                    size: 22,
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
@@ -1182,7 +1109,6 @@ class _ToolIconGlyph extends StatelessWidget {
       'pencil' => Icons.edit_rounded,
       'brush' => Icons.brush_rounded,
       'glitter' => Icons.auto_awesome_rounded,
-      'pattern' => Icons.grid_view_rounded,
       'marker' => Icons.draw_rounded,
       _ => Icons.brush_rounded,
     };

@@ -8,8 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:responsive_builder/responsive_builder.dart';
 
-/// Displays the exported 2048x2048 artwork PNG with Download, Share, Done,
-/// and a Recently Saved grid styled in Dabble — Mulberry Press.
+/// Displays the exported artwork PNG matching Stitch's Save artwork screen:
+/// square preview card with "100% · Saved to studio" pill, completion headline,
+/// export action card (Download, Share, Done), and Recently Saved grid.
 class ColoredImagePreviewScreen extends StatefulWidget {
   final SavedArtwork artwork;
   final Uint8List? previewBytes;
@@ -101,15 +102,15 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
       ColoringSnackbar.show(
         context,
         message: ok
-            ? 'Image saved to your device!'
-            : 'Could not save image to gallery.',
+            ? 'Image saved to your device'
+            : 'Could not save image to gallery',
         type: ok ? ColoringSnackbarType.success : ColoringSnackbarType.error,
       );
     } catch (e) {
       if (!mounted) return;
       ColoringSnackbar.show(
         context,
-        message: 'Failed to export image.',
+        message: 'Failed to export image',
         type: ColoringSnackbarType.error,
       );
     } finally {
@@ -135,7 +136,7 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
       if (!mounted) return;
       ColoringSnackbar.show(
         context,
-        message: 'Could not open share sheet.',
+        message: 'Could not open share sheet',
         type: ColoringSnackbarType.error,
       );
     }
@@ -145,6 +146,8 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardSurface =
+        isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
     final hairline =
         isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
 
@@ -167,154 +170,266 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
           child: Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
-              leading: IconButton(
-                tooltip: 'Back to gallery',
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () =>
-                    Navigator.of(context).popUntil((route) => route.isFirst),
+              centerTitle: true,
+              backgroundColor: Colors.transparent,
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Divider(height: 1, color: hairline),
               ),
-              title: Text(
-                'Save artwork',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 14),
+              leading: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Center(
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: scheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(999),
+                      color: cardSurface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: hairline),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.check_circle_rounded,
-                          size: 15,
-                          color: scheme.onSecondaryContainer,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          'Preview saved',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSecondaryContainer,
-                          ),
-                        ),
-                      ],
+                    child: IconButton(
+                      tooltip: 'Back to studio',
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      onPressed: () => Navigator.of(context)
+                          .popUntil((route) => route.isFirst),
                     ),
                   ),
                 ),
-              ],
+              ),
+              title: Text(
+                'Save artwork',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
             body: SafeArea(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: isDesktop ? 620 : 720,
+                      maxWidth: isDesktop ? 560 : 480,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          widget.artwork.title,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'High-resolution export ready to download or share.',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 16),
                         Center(
-                          child: FractionallySizedBox(
-                            widthFactor: isDesktop
-                                ? 1.0
-                                : isTablet
-                                    ? 0.65
-                                    : 1.0,
-                            child: AspectRatio(
-                              aspectRatio: 1,
-                              child: Container(
-                                clipBehavior: Clip.antiAlias,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: hairline),
+                          child: Container(
+                            width: 264,
+                            height: 264,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: cardSurface,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: hairline),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.black.withValues(alpha: 0.06),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 4),
                                 ),
-                                child: _previewBytes != null
-                                    ? Image.memory(
-                                        _previewBytes!,
-                                        fit: BoxFit.contain,
-                                      )
-                                    : Center(
-                                        child: CircularProgressIndicator(
-                                          color: scheme.primary,
-                                        ),
+                              ],
+                            ),
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: ColoredBox(
+                                      color: Colors.white,
+                                      child: _previewBytes != null
+                                          ? Image.memory(
+                                              _previewBytes!,
+                                              fit: BoxFit.contain,
+                                            )
+                                          : Center(
+                                              child: CircularProgressIndicator(
+                                                color: scheme.primary,
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 10,
+                                  right: 10,
+                                  bottom: 10,
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 5,
                                       ),
-                              ),
+                                      decoration: BoxDecoration(
+                                        color: cardSurface.withValues(
+                                          alpha: 0.94,
+                                        ),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(color: hairline),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.check_rounded,
+                                            size: 14,
+                                            color: scheme.secondary,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            '100% · Saved to studio',
+                                            style: TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                              color: scheme.onSurface,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                onPressed:
-                                    _isDownloading ? null : _downloadImage,
+                        const SizedBox(height: 18),
+                        Text(
+                          'Saved to your studio',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Preserving pigment texture and crisp ink outlines for ${widget.artwork.title}.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: 1.0,
+                            minHeight: 6,
+                            backgroundColor: isDark
+                                ? AppColors.darkSurfaceContainerHigh
+                                : AppColors.surfaceContainer,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(scheme.primary),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: cardSurface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: hairline),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      widget.artwork.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: scheme.secondaryContainer,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      'PNG ready',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.onSecondaryContainer,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: _isDownloading
+                                          ? null
+                                          : _downloadImage,
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(46),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.file_download_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        _isDownloading
+                                            ? 'Saving...'
+                                            : 'Download',
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Builder(
+                                      builder: (btnContext) =>
+                                          OutlinedButton.icon(
+                                        onPressed: () =>
+                                            _shareImage(btnContext),
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize:
+                                              const Size.fromHeight(46),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.share_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Share'),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              ElevatedButton(
+                                onPressed: () => Navigator.of(context)
+                                    .popUntil((route) => route.isFirst),
                                 style: ElevatedButton.styleFrom(
                                   minimumSize: const Size.fromHeight(48),
                                 ),
-                                icon: const Icon(
-                                  Icons.file_download_outlined,
-                                  size: 20,
-                                ),
-                                label: Text(
-                                  _isDownloading ? 'Saving...' : 'Download',
-                                ),
+                                child: const Text('Done'),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Builder(
-                                builder: (btnContext) => OutlinedButton.icon(
-                                  onPressed: () => _shareImage(btnContext),
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(48),
-                                  ),
-                                  icon: const Icon(Icons.share_outlined,
-                                      size: 20),
-                                  label: const Text('Share'),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        OutlinedButton(
-                          onPressed: () => Navigator.of(context)
-                              .popUntil((route) => route.isFirst),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
+                            ],
                           ),
-                          child: const Text('Done'),
                         ),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 26),
                         if (_recentArtworks.isNotEmpty) ...[
                           Row(
                             children: [
                               Expanded(
                                 child: Text(
                                   'Recently saved',
-                                  style:
-                                      Theme.of(context).textTheme.titleLarge,
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
                               ),
                               if (_recentArtworks.length > 3)

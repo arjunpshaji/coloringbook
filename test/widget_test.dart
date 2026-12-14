@@ -12,6 +12,7 @@ import 'package:coloring_book_app/features/coloring/presentation/gallery/gallery
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/tag_chip_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/home/home_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/shell/main_shell_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,7 +132,7 @@ void main() {
   });
 
   group('DrawingToolsAndPaletteWidget', () {
-    testWidgets('renders all 7 tools and updates shades on color tap',
+    testWidgets('renders 6 tools without Pattern and keeps Glitter active',
         (tester) async {
       String selectedTool = 'bucket_fill';
       Color selectedColor = const Color(0xFF1E88E5);
@@ -158,11 +159,15 @@ void main() {
         'Pencil',
         'Brush',
         'Glitter',
-        'Pattern',
         'Marker',
       ]) {
         expect(find.text(label), findsOneWidget);
       }
+      expect(find.text('Pattern'), findsNothing);
+
+      await tester.tap(find.text('Glitter'));
+      await tester.pumpAndSettle();
+      expect(selectedTool, 'glitter');
 
       await tester.tap(find.text('Eraser'));
       await tester.pumpAndSettle();
@@ -519,6 +524,35 @@ void main() {
 
       expect(find.text('Resume page'), findsOneWidget);
       expect(find.text('In progress'), findsOneWidget);
+    });
+
+    testWidgets('ColoringSnackbarCardWidget renders Dabble paper card styles',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const Scaffold(
+            body: Column(
+              children: [
+                ColoringSnackbarCardWidget(
+                  message: 'Artwork saved!',
+                  type: ColoringSnackbarType.success,
+                ),
+                ColoringSnackbarCardWidget(
+                  message: 'Could not save artwork',
+                  type: ColoringSnackbarType.error,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Artwork saved!'), findsOneWidget);
+      expect(find.text('Could not save artwork'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_outline_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
     });
   });
 }

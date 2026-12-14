@@ -1,4 +1,4 @@
-/// Asset paths for tool icons, SVG glyphs, pattern swatches, and coloring templates.
+/// Asset paths for tool icons, SVG glyphs, and coloring templates.
 class AppAssets {
   AppAssets._();
 
@@ -9,7 +9,6 @@ class AppAssets {
   static const String brushIcon = 'assets/png/brush.png';
   static const String paintTubeIcon = 'assets/png/paint.png';
   static const String glitterIcon = 'assets/png/glitter.png';
-  static const String patternIcon = 'assets/png/pattern.png';
 
   // Canvas & Gallery SVG icons
   static const String saveIcon = 'assets/svg/save.svg';
@@ -22,18 +21,6 @@ class AppAssets {
   static const String downloadIcon = 'assets/svg/download.svg';
   static const String likeIcon = 'assets/svg/like.svg';
   static const String unlikeIcon = 'assets/svg/unlike.svg';
-
-  // Pattern brush preview SVGs
-  static const List<String> patternIcons = [
-    'assets/svg/p1.svg',
-    'assets/svg/p2.svg',
-    'assets/svg/p3.svg',
-    'assets/svg/p4.svg',
-    'assets/svg/p5.svg',
-    'assets/svg/p6.svg',
-    'assets/svg/p7.svg',
-    'assets/svg/p8.svg',
-  ];
 
   // Bundled coloring page SVGs
   static const String penguinPage = 'assets/coloring_pages/penguin.svg';
