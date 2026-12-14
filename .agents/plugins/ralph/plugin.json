@@ -1,0 +1,19 @@
+{
+  "name": "ralph",
+  "displayName": "Ralph Loop",
+  "version": "1.0.0",
+  "description": "Autonomous AI agent loop skills (PRD generator and prd.json converter) and ralph.sh runner from snarktank/ralph.",
+  "author": {
+    "name": "snarktank"
+  },
+  "homepage": "https://github.com/snarktank/ralph",
+  "repository": "https://github.com/snarktank/ralph",
+  "license": "MIT",
+  "keywords": [
+    "ralph",
+    "ralph-loop",
+    "prd",
+    "automation",
+    "agent"
+  ]
+}

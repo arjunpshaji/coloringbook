@@ -1,0 +1,20 @@
+{
+  "name": "roo-code",
+  "displayName": "Roo Code",
+  "version": "1.0.0",
+  "description": "Reusable workflows, skills, and custom mode definitions adapted from the official RooCodeInc/Roo-Code repository (.roo/skills, .roo/commands, .roomodes).",
+  "author": {
+    "name": "Roo Code",
+    "url": "https://github.com/RooCodeInc/Roo-Code"
+  },
+  "homepage": "https://roocode.com",
+  "repository": "https://github.com/RooCodeInc/Roo-Code",
+  "license": "Apache-2.0",
+  "keywords": [
+    "roo-code",
+    "git",
+    "commits",
+    "merge-conflicts",
+    "modes"
+  ]
+}
