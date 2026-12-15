@@ -1,4 +1,8 @@
+import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/app_theme.dart';
+import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
+import 'package:coloring_book_app/features/auth/data/local_auth_repository.dart';
+import 'package:coloring_book_app/features/auth/presentation/sign_in_screen.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/local_template_repository.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
@@ -11,8 +15,12 @@ import 'package:coloring_book_app/features/coloring/presentation/creations/color
 import 'package:coloring_book_app/features/coloring/presentation/gallery/gallery_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/tag_chip_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/home/home_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/settings/settings_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/shell/main_shell_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
+import 'package:coloring_book_app/features/onboarding/presentation/splash_screen.dart';
+import 'package:coloring_book_app/features/onboarding/presentation/theme_picker_screen.dart';
+import 'package:coloring_book_app/main.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -486,6 +494,9 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Studio settings'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Cold Press'));
+      await tester.pumpAndSettle();
       expect(find.text('Paper grain'), findsOneWidget);
 
       await tester.tap(find.text('Cold Press'));
@@ -615,5 +626,298 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('My creations'), findsOneWidget);
     });
+  });
+
+  group('Onboarding, Auth & Whole-App Themes', () {
+    test('StudioPreferences persists colorTheme, darkMode, and onboarding',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = StudioPreferences();
+      await prefs.load();
+      addTearDown(prefs.dispose);
+
+      expect(prefs.isLoaded, isTrue);
+      expect(prefs.colorTheme, StudioColorTheme.mulberryPress);
+      expect(prefs.darkMode, isFalse);
+      expect(prefs.hasCompletedOnboarding, isFalse);
+
+      await prefs.setColorTheme(StudioColorTheme.studioJade);
+      await prefs.setDarkMode(true);
+      await prefs.completeOnboarding();
+
+      final reloaded = StudioPreferences();
+      await reloaded.load();
+      addTearDown(reloaded.dispose);
+
+      expect(reloaded.colorTheme, StudioColorTheme.studioJade);
+      expect(reloaded.darkMode, isTrue);
+      expect(reloaded.hasCompletedOnboarding, isTrue);
+    });
+
+    testWidgets(
+      'first-launch flows from Splash -> Guest -> ThemePicker -> MainShellScreen',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = StudioPreferences();
+        await prefs.load();
+        final auth = LocalAuthRepository();
+        addTearDown(() {
+          prefs.dispose();
+          auth.dispose();
+        });
+
+        await tester.pumpWidget(
+          ColoringBookApp(
+            studioPreferences: prefs,
+            authRepository: auth,
+            storageRepository: _MemoryStorageRepository(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DabbleSplashScreen), findsOneWidget);
+        expect(find.text('Get started'), findsOneWidget);
+        expect(find.text('Continue as guest'), findsOneWidget);
+
+        await tester.tap(find.text('Continue as guest'));
+        await tester.pumpAndSettle();
+
+        expect(auth.currentUser?.isGuest, isTrue);
+        expect(find.byType(ThemePickerScreen), findsOneWidget);
+        expect(find.text('Choose your studio look'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Studio Charcoal'));
+        await tester.tap(find.text('Studio Charcoal'));
+        await tester.pumpAndSettle();
+        expect(prefs.darkMode, isTrue);
+
+        await tester.ensureVisible(find.text('Studio Jade'));
+        await tester.tap(find.text('Studio Jade'));
+        await tester.pumpAndSettle();
+        expect(prefs.colorTheme, StudioColorTheme.studioJade);
+
+        await tester.tap(find.text('Apply theme & start coloring'));
+        await tester.pumpAndSettle();
+
+        expect(prefs.hasCompletedOnboarding, isTrue);
+        expect(find.byType(MainShellScreen), findsOneWidget);
+        expect(find.text('Ready to color today'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SignInScreen validates inputs, supports email sign-up, and guest access',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = StudioPreferences();
+        await prefs.load();
+        final auth = LocalAuthRepository();
+        var authedCount = 0;
+        addTearDown(() {
+          prefs.dispose();
+          auth.dispose();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.themeFor(
+              StudioColorTheme.mulberryPress,
+              Brightness.light,
+            ),
+            home: SignInScreen(
+              authRepository: auth,
+              studioPreferences: prefs,
+              onAuthenticated: () => authedCount++,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Trigger validation errors on empty submit.
+        await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign in'));
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+        await tester.pumpAndSettle();
+        expect(find.text('Enter a valid email address'), findsOneWidget);
+        expect(
+          find.text('Password must be at least 6 characters'),
+          findsOneWidget,
+        );
+        expect(authedCount, 0);
+
+        // Switch to Sign up and create an account.
+        await tester.ensureVisible(find.text('Sign up'));
+        await tester.tap(find.text('Sign up'));
+        await tester.pumpAndSettle();
+
+        final fields = find.byType(TextFormField);
+        expect(fields, findsNWidgets(3));
+        await tester.enterText(fields.at(0), 'Maya Studio');
+        await tester.enterText(fields.at(1), 'maya@dabble.studio');
+        await tester.enterText(fields.at(2), 'palette123');
+        await tester.ensureVisible(
+          find.widgetWithText(ElevatedButton, 'Create account'),
+        );
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+        await tester.pumpAndSettle();
+
+        expect(authedCount, 1);
+        expect(auth.currentUser?.displayName, 'Maya Studio');
+        expect(auth.currentUser?.email, 'maya@dabble.studio');
+        expect(auth.currentUser?.isGuest, isFalse);
+      },
+    );
+
+    testWidgets(
+      'SettingsScreen updates account auth state and whole-app theme live',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = StudioPreferences();
+        await prefs.load();
+        await prefs.completeOnboarding();
+        final auth = LocalAuthRepository();
+        await auth.signInAsGuest();
+        addTearDown(() {
+          prefs.dispose();
+          auth.dispose();
+        });
+
+        await tester.pumpWidget(
+          AnimatedBuilder(
+            animation: prefs,
+            builder: (context, _) => MaterialApp(
+              theme: AppTheme.themeFor(prefs.colorTheme, Brightness.light),
+              darkTheme: AppTheme.themeFor(prefs.colorTheme, Brightness.dark),
+              themeMode: prefs.darkMode ? ThemeMode.dark : ThemeMode.light,
+              home: SettingsScreen(
+                studioPreferences: prefs,
+                templateRepository: LocalTemplateRepository(),
+                storageRepository: _MemoryStorageRepository(),
+                authRepository: auth,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Guest Artist'), findsOneWidget);
+        expect(find.text('Sign in'), findsOneWidget);
+
+        // Change color theme & dark mode live inside Settings.
+        await tester.ensureVisible(find.text('Studio Charcoal'));
+        await tester.tap(find.text('Studio Charcoal'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Indigo Ink'));
+        await tester.tap(find.text('Indigo Ink'));
+        await tester.pumpAndSettle();
+
+        final ctx = tester.element(find.byType(SettingsScreen));
+        expect(Theme.of(ctx).brightness, Brightness.dark);
+        expect(
+          Theme.of(ctx).colorScheme.primary,
+          StudioColorTheme.indigoInk.darkPrimary,
+        );
+
+        // Open Sign In from Settings, authenticate, and verify Sign out appears.
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
+        await tester.pumpAndSettle();
+
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(0), 'arjun@dabble.studio');
+        await tester.enterText(fields.at(1), 'colors123');
+        await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign in'));
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('arjun'), findsOneWidget);
+        expect(find.text('Sign out'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Sign out'));
+        await tester.tap(find.text('Sign out'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sign in'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'returning user launch skips Splash and opens MainShellScreen directly',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'dabble_onboarding_complete': true,
+          'dabble_color_theme': StudioColorTheme.terracottaSun.id,
+          'dabble_dark_mode': true,
+        });
+        final prefs = StudioPreferences();
+        await prefs.load();
+        final auth = LocalAuthRepository();
+        addTearDown(() {
+          prefs.dispose();
+          auth.dispose();
+        });
+
+        await tester.pumpWidget(
+          ColoringBookApp(
+            studioPreferences: prefs,
+            authRepository: auth,
+            storageRepository: _MemoryStorageRepository(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DabbleSplashScreen), findsNothing);
+        expect(find.byType(MainShellScreen), findsOneWidget);
+
+        final shellCtx = tester.element(find.byType(MainShellScreen));
+        expect(Theme.of(shellCtx).brightness, Brightness.dark);
+        expect(
+          Theme.of(shellCtx).colorScheme.primary,
+          StudioColorTheme.terracottaSun.darkPrimary,
+        );
+      },
+    );
+
+    testWidgets(
+      'ThemePickerScreen meets WCAG text contrast in Studio Jade dark mode',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'dabble_color_theme': StudioColorTheme.studioJade.id,
+          'dabble_dark_mode': true,
+        });
+        final prefs = StudioPreferences();
+        await prefs.load();
+        addTearDown(prefs.dispose);
+
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.themeFor(
+                StudioColorTheme.studioJade,
+                Brightness.dark,
+              ),
+              home: MediaQuery(
+                data: const MediaQueryData(size: Size(420, 900)),
+                child: Scaffold(
+                  body: ColoredBox(
+                    color: AppColors.darkBackground,
+                    child: ThemePickerScreen(
+                      studioPreferences: prefs,
+                      onComplete: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 }

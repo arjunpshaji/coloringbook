@@ -4,6 +4,8 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   file_saver
+  firebase_core
+  firebase_auth
   url_launcher_windows
   share_plus
 )

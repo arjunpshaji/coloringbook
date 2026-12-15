@@ -1,4 +1,3 @@
-import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -40,6 +39,7 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final previewColor = widget.isEraser ? Colors.white : widget.brushColor;
 
     return Padding(
@@ -56,7 +56,7 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
             width: 44,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.dockBorder,
+              color: scheme.outlineVariant,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -65,11 +65,11 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
             header: true,
             child: Text(
               widget.isEraser ? 'Adjust Eraser Size' : 'Adjust Brush Size',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Fredoka',
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textHighEmphasisLight,
+                color: scheme.onSurface,
               ),
             ),
           ),
@@ -100,12 +100,12 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
           const SizedBox(height: 4),
           Text(
             '${_tempWidth.round()} px',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Inter',
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              fontFeatures: [FontFeature.tabularFigures()],
-              color: AppColors.textGrey,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 8),
@@ -115,8 +115,8 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
               min: 4,
               max: 50,
               value: _tempWidth,
-              activeColor: AppColors.primary,
-              inactiveColor: AppColors.primaryLight,
+              activeColor: scheme.primary,
+              inactiveColor: scheme.primaryContainer,
               semanticFormatterCallback: (v) => '${v.round()} pixels',
               onChanged: (v) {
                 HapticFeedback.selectionClick();
@@ -156,13 +156,13 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                         ),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? AppColors.primaryLight
-                              : AppColors.controlSurface,
+                              ? scheme.primaryContainer
+                              : scheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: isSelected
-                                ? AppColors.primary
-                                : AppColors.outlineVariant,
+                                ? scheme.primary
+                                : scheme.outlineVariant,
                             width: isSelected ? 1.8 : 1,
                           ),
                         ),
@@ -179,8 +179,8 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                               fontWeight:
                                   isSelected ? FontWeight.w700 : FontWeight.w600,
                               color: isSelected
-                                  ? AppColors.primary
-                                  : AppColors.textHighEmphasisLight,
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onSurface,
                             ),
                           ),
                         ),
@@ -202,19 +202,19 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                   },
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
-                    side: const BorderSide(
-                      color: AppColors.outlineVariant,
+                    side: BorderSide(
+                      color: scheme.outlineVariant,
                       width: 1,
                     ),
                     shape: const StadiumBorder(),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Cancel',
                     style: TextStyle(
                       fontFamily: 'Fredoka',
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textHighEmphasisLight,
+                      color: scheme.onSurface,
                     ),
                   ),
                 ),
@@ -223,7 +223,8 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
               Expanded(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: scheme.primary,
+                    foregroundColor: scheme.onPrimary,
                     minimumSize: const Size.fromHeight(48),
                     shape: const StadiumBorder(),
                   ),
@@ -236,7 +237,6 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                     'Apply',
                     style: TextStyle(
                       fontFamily: 'Fredoka',
-                      color: Colors.white,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),

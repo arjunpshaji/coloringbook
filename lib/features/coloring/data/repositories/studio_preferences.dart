@@ -1,4 +1,5 @@
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,14 +21,22 @@ class StudioPreferences extends ChangeNotifier {
   static const String _keyHaptic = 'dabble_haptic_feedback';
   static const String _keyDarkMode = 'dabble_dark_mode';
   static const String _keyPaperGrain = 'dabble_paper_grain';
+  static const String _keyColorTheme = 'dabble_color_theme';
+  static const String _keyOnboardingComplete = 'dabble_onboarding_complete';
 
   bool _hapticEnabled = true;
   bool _darkMode = false;
   PaperGrain _paperGrain = PaperGrain.warmRag;
+  StudioColorTheme _colorTheme = StudioColorTheme.mulberryPress;
+  bool _hasCompletedOnboarding = false;
+  bool _loaded = false;
 
   bool get hapticEnabled => _hapticEnabled;
   bool get darkMode => _darkMode;
   PaperGrain get paperGrain => _paperGrain;
+  StudioColorTheme get colorTheme => _colorTheme;
+  bool get hasCompletedOnboarding => _hasCompletedOnboarding;
+  bool get isLoaded => _loaded;
 
   /// Loads saved preferences safely; falls back to defaults if unavailable.
   Future<void> load() async {
@@ -41,9 +50,14 @@ class StudioPreferences extends ChangeNotifier {
           grainIndex < PaperGrain.values.length) {
         _paperGrain = PaperGrain.values[grainIndex];
       }
-      notifyListeners();
+      _colorTheme = StudioColorTheme.fromId(prefs.getString(_keyColorTheme));
+      _hasCompletedOnboarding =
+          prefs.getBool(_keyOnboardingComplete) ?? false;
     } catch (e) {
       debugPrint('Failed to load studio preferences: $e');
+    } finally {
+      _loaded = true;
+      notifyListeners();
     }
   }
 
@@ -80,6 +94,31 @@ class StudioPreferences extends ChangeNotifier {
       await prefs.setInt(_keyPaperGrain, grain.index);
     } catch (e) {
       debugPrint('Failed to persist paper grain preference: $e');
+    }
+  }
+
+  Future<void> setColorTheme(StudioColorTheme theme) async {
+    if (_colorTheme == theme) return;
+    _colorTheme = theme;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyColorTheme, theme.id);
+    } catch (e) {
+      debugPrint('Failed to persist color theme preference: $e');
+    }
+  }
+
+  Future<void> completeOnboarding() async {
+    if (!_hasCompletedOnboarding) {
+      _hasCompletedOnboarding = true;
+      notifyListeners();
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_keyOnboardingComplete, true);
+    } catch (e) {
+      debugPrint('Failed to persist onboarding completion: $e');
     }
   }
 
