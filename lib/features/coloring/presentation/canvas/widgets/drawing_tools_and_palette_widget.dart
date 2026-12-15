@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
+import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Dock / rails containing the 7 coloring tools, brush size shortcut,
@@ -20,7 +20,6 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
   final VoidCallback onWidthAdjustment;
   final bool isDesktop;
   final double? brushWidth;
-  final int? selectedPatternIndex;
 
   const DrawingToolsAndPaletteWidget({
     super.key,
@@ -31,7 +30,6 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
     required this.onWidthAdjustment,
     this.isDesktop = false,
     this.brushWidth,
-    this.selectedPatternIndex,
   });
 
   static const List<({String name, String label, String icon})> tools = [
@@ -40,7 +38,6 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
     (name: 'pencil', label: 'Pencil', icon: AppAssets.pencilIcon),
     (name: 'brush', label: 'Brush', icon: AppAssets.brushIcon),
     (name: 'glitter', label: 'Glitter', icon: AppAssets.glitterIcon),
-    (name: 'pattern', label: 'Pattern', icon: AppAssets.patternIcon),
     (name: 'marker', label: 'Marker', icon: AppAssets.markerIcon),
   ];
 
@@ -164,13 +161,13 @@ class _DrawingToolsAndPaletteWidgetState
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 10),
       decoration: BoxDecoration(
         color: AppColors.dockSurface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.dockBorder),
         boxShadow: [
           BoxShadow(
-            color: AppColors.onPrimaryLight.withValues(alpha: 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
+            color: AppColors.black.withValues(alpha: 0.05),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -288,8 +285,7 @@ class _DrawingToolsAndPaletteWidgetState
   }
 
   Widget _buildToolButton(({String name, String label, String icon}) tool) {
-    final isSelected = widget.selectedTool == tool.name ||
-        (tool.name == 'pattern' && widget.selectedTool.startsWith('pattern'));
+    final isSelected = widget.selectedTool == tool.name;
     final activeAccent = tool.name == 'eraser'
         ? AppColors.primary
         : _resolveToolAccent(_selectedShadeColor);
@@ -301,43 +297,46 @@ class _DrawingToolsAndPaletteWidgetState
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Semantics(
-        button: true,
-        selected: isSelected,
-        label: '${tool.label} tool',
-        hint: sizeHint,
-        excludeSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () {
-              HapticFeedback.lightImpact();
-              widget.onToolSelected(tool.name);
-              if (tool.name == 'eraser') {
-                _selectBaseColor(const Color(0xFFFFFFFF));
-              } else if (_selectedBaseColor == const Color(0xFFFFFFFF)) {
-                _selectBaseColor(const Color(0xFF1E88E5));
-              }
-            },
-            onLongPress: widget.isDesktop
-                ? null
-                : () {
-                    if (isSelected && tool.name != 'bucket_fill') {
-                      widget.onWidthAdjustment();
+      child: DabblePressScale(
+        pressedScale: 0.94,
+        child: Semantics(
+          button: true,
+          selected: isSelected,
+          label: '${tool.label} tool',
+          hint: sizeHint,
+          excludeSemantics: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                widget.onToolSelected(tool.name);
+                if (tool.name == 'eraser') {
+                  _selectBaseColor(const Color(0xFFFFFFFF));
+                } else if (_selectedBaseColor == const Color(0xFFFFFFFF)) {
+                  _selectBaseColor(const Color(0xFF1E88E5));
+                }
+              },
+              onLongPress: widget.isDesktop
+                  ? null
+                  : () {
+                      if (isSelected && tool.name != 'bucket_fill') {
+                        widget.onWidthAdjustment();
+                      }
+                    },
+              onDoubleTap: widget.isDesktop
+                  ? () {
+                      if (isSelected && tool.name != 'bucket_fill') {
+                        widget.onWidthAdjustment();
+                      }
                     }
-                  },
-            onDoubleTap: widget.isDesktop
-                ? () {
-                    if (isSelected && tool.name != 'bucket_fill') {
-                      widget.onWidthAdjustment();
-                    }
-                  }
-                : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              constraints: const BoxConstraints(minWidth: 58, minHeight: 68),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                  : null,
+              child: AnimatedContainer(
+                duration: DabbleMotion.stateChangeDuration,
+                curve: DabbleMotion.stateChangeCurve,
+                constraints: const BoxConstraints(minWidth: 58, minHeight: 68),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
               decoration: BoxDecoration(
                 color: isSelected
                     ? AppColors.primaryLight.withValues(alpha: 0.72)
@@ -365,35 +364,6 @@ class _DrawingToolsAndPaletteWidgetState
                           ),
                         ),
                       ),
-                      if (tool.name == 'pattern' &&
-                          isSelected &&
-                          widget.selectedPatternIndex != null &&
-                          widget.selectedPatternIndex! >= 0 &&
-                          widget.selectedPatternIndex! <
-                              AppAssets.patternIcons.length)
-                        Positioned(
-                          top: -3,
-                          right: -5,
-                          child: Container(
-                            width: 15,
-                            height: 15,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppColors.white,
-                              border: Border.all(
-                                color: AppColors.primary,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: ClipOval(
-                              child: SvgPicture.asset(
-                                AppAssets
-                                    .patternIcons[widget.selectedPatternIndex!],
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -405,13 +375,14 @@ class _DrawingToolsAndPaletteWidgetState
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
                       color: isSelected
-                          ? AppColors.primaryVariantLight
+                          ? AppColors.primary
                           : AppColors.textHighEmphasisLight,
                     ),
                   ),
                   const SizedBox(height: 2),
                   AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
+                    duration: DabbleMotion.stateChangeDuration,
+                    curve: DabbleMotion.stateChangeCurve,
                     width: isSelected ? 18 : 0,
                     height: 3,
                     decoration: BoxDecoration(
@@ -425,6 +396,7 @@ class _DrawingToolsAndPaletteWidgetState
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -546,7 +518,6 @@ class LandscapeToolRail extends StatefulWidget {
   final bool isDesktop;
   final Color? selectedColor;
   final double? brushWidth;
-  final int? selectedPatternIndex;
 
   const LandscapeToolRail({
     super.key,
@@ -556,7 +527,6 @@ class LandscapeToolRail extends StatefulWidget {
     this.isDesktop = false,
     this.selectedColor,
     this.brushWidth,
-    this.selectedPatternIndex,
   });
 
   @override
@@ -633,9 +603,7 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
                 physics: const BouncingScrollPhysics(),
                 child: Column(
                   children: DrawingToolsAndPaletteWidget.tools.map((tool) {
-                    final isSelected = widget.selectedTool == tool.name ||
-                        (tool.name == 'pattern' &&
-                            widget.selectedTool.startsWith('pattern'));
+                    final isSelected = widget.selectedTool == tool.name;
                     final sizeHint = isSelected && tool.name != 'bucket_fill'
                         ? (widget.isDesktop
                             ? 'Double tap to adjust size'
@@ -698,48 +666,13 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
                               ),
                               child: Column(
                                 children: [
-                                  Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      _ToolIconGlyph(
-                                        toolName: tool.name,
-                                        isSelected: isSelected,
-                                        accentColor: tool.name == 'eraser'
-                                            ? AppColors.primary
-                                            : activeAccent,
-                                        size: 22,
-                                      ),
-                                      if (tool.name == 'pattern' &&
-                                          isSelected &&
-                                          widget.selectedPatternIndex != null &&
-                                          widget.selectedPatternIndex! >= 0 &&
-                                          widget.selectedPatternIndex! <
-                                              AppAssets.patternIcons.length)
-                                        Positioned(
-                                          top: -3,
-                                          right: -6,
-                                          child: Container(
-                                            width: 13,
-                                            height: 13,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: AppColors.white,
-                                              border: Border.all(
-                                                color: AppColors.primary,
-                                                width: 1.5,
-                                              ),
-                                            ),
-                                            child: ClipOval(
-                                              child: SvgPicture.asset(
-                                                AppAssets.patternIcons[
-                                                    widget
-                                                        .selectedPatternIndex!],
-                                                fit: BoxFit.cover,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
+                                  _ToolIconGlyph(
+                                    toolName: tool.name,
+                                    isSelected: isSelected,
+                                    accentColor: tool.name == 'eraser'
+                                        ? AppColors.primary
+                                        : activeAccent,
+                                    size: 22,
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
@@ -752,7 +685,7 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
                                           ? FontWeight.w600
                                           : FontWeight.w500,
                                       color: isSelected
-                                          ? AppColors.primaryVariantLight
+                                          ? AppColors.primary
                                           : AppColors.textHighEmphasisLight,
                                     ),
                                   ),
@@ -924,10 +857,10 @@ double _contrastRatio(Color a, Color b) {
 }
 
 Color _resolveToolAccent(Color brushColor) {
-  // Effective light background of the selected tool chip (#F1EFFE).
-  const selectedBg = Color(0xFFF1EFFE);
+  // Effective light background of the selected tool chip (#FFF0F5).
+  const selectedBg = Color(0xFFFFF0F5);
   if (_contrastRatio(brushColor, selectedBg) < 3.0) {
-    return AppColors.primaryVariantLight;
+    return AppColors.primary;
   }
   return brushColor;
 }
@@ -1046,9 +979,10 @@ class _BrushSizePill extends StatelessWidget {
                     Text(
                       compact ? '$displayWidth' : '$displayWidth px',
                       style: const TextStyle(
-                        fontFamily: 'Fredoka',
+                        fontFamily: 'Inter',
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
                         color: AppColors.textHighEmphasisLight,
                       ),
                     ),
@@ -1181,7 +1115,6 @@ class _ToolIconGlyph extends StatelessWidget {
       'pencil' => Icons.edit_rounded,
       'brush' => Icons.brush_rounded,
       'glitter' => Icons.auto_awesome_rounded,
-      'pattern' => Icons.grid_view_rounded,
       'marker' => Icons.draw_rounded,
       _ => Icons.brush_rounded,
     };

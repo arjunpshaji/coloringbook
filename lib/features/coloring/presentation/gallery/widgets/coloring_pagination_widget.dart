@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Windowed pagination bar matching the reference design.
+/// Windowed pagination bar styled in Dabble — Mulberry Press pills.
 class ColoringBookPaginationWidget extends StatelessWidget {
   final ValueChanged<int>? onIndexClicked;
   final int totalPages;
@@ -44,6 +44,10 @@ class ColoringBookPaginationWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (totalPages <= 1) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hairline =
+        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -55,24 +59,31 @@ class ColoringBookPaginationWidget extends StatelessWidget {
             Visibility(
               visible: canGoPrevious,
               child: InkWell(
+                borderRadius: BorderRadius.circular(999),
                 onTap: canGoPrevious
                     ? () => onIndexClicked
                         ?.call(_pageToOffset(currentDisplayPage - 1))
                     : null,
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.arrow_back_ios,
-                        color: AppColors.primary, size: 18),
-                    Text(
-                      'Previous',
-                      style: TextStyle(
-                        fontFamily: 'Fredoka',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.arrow_back_ios_new_rounded,
+                          color: scheme.primary, size: 16),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Previous',
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -82,29 +93,34 @@ class ColoringBookPaginationWidget extends StatelessWidget {
               children: [
                 for (int i = windowStartPage; i <= windowEndPage; i++)
                   InkWell(
+                    borderRadius: BorderRadius.circular(12),
                     onTap: i == currentDisplayPage
                         ? null
                         : () => onIndexClicked?.call(_pageToOffset(i)),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 10,
-                      ),
+                      constraints:
+                          const BoxConstraints(minWidth: 42, minHeight: 42),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         color: i == currentDisplayPage
-                            ? AppColors.paginationActive
-                            : null,
-                        borderRadius: BorderRadius.circular(8),
+                            ? scheme.primary
+                            : scheme.surface,
+                        borderRadius: BorderRadius.circular(12),
                         border: i == currentDisplayPage
                             ? null
-                            : Border.all(color: AppColors.borderSide),
+                            : Border.all(color: hairline),
                       ),
                       child: Text(
                         i.toString(),
-                        style: const TextStyle(
-                          fontFamily: 'Fredoka',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: i == currentDisplayPage
+                              ? scheme.onPrimary
+                              : scheme.onSurface,
                         ),
                       ),
                     ),
@@ -115,24 +131,31 @@ class ColoringBookPaginationWidget extends StatelessWidget {
             Visibility(
               visible: canGoNext,
               child: InkWell(
+                borderRadius: BorderRadius.circular(999),
                 onTap: canGoNext
                     ? () => onIndexClicked
                         ?.call(_pageToOffset(currentDisplayPage + 1))
                     : null,
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Next',
-                      style: TextStyle(
-                        fontFamily: 'Fredoka',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Next',
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
                       ),
-                    ),
-                    Icon(Icons.arrow_forward_ios,
-                        color: AppColors.primary, size: 18),
-                  ],
+                      const SizedBox(width: 4),
+                      Icon(Icons.arrow_forward_ios_rounded,
+                          color: scheme.primary, size: 16),
+                    ],
+                  ),
                 ),
               ),
             ),

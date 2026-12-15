@@ -152,63 +152,86 @@ class ColoringSnackbarCardWidget extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  Color get _accent => switch (type) {
-        ColoringSnackbarType.success => AppColors.toolGreen,
-        ColoringSnackbarType.error => AppColors.toolRed,
-        ColoringSnackbarType.warning => AppColors.toolOrange,
-        ColoringSnackbarType.info => AppColors.primary,
-        ColoringSnackbarType.loading => AppColors.primary,
+  Color _accentFor(ColorScheme scheme) => switch (type) {
+        ColoringSnackbarType.success => scheme.secondary,
+        ColoringSnackbarType.error => scheme.error,
+        ColoringSnackbarType.warning => AppColors.tertiary,
+        ColoringSnackbarType.info => scheme.primary,
+        ColoringSnackbarType.loading => scheme.primary,
       };
 
-  Color get _background => Color.alphaBlend(
-        switch (type) {
-          ColoringSnackbarType.success => AppColors.toolGreen,
-          ColoringSnackbarType.error => AppColors.toolRed,
-          ColoringSnackbarType.warning => AppColors.toolOrange,
-          ColoringSnackbarType.info => AppColors.primaryColorLight,
-          ColoringSnackbarType.loading => AppColors.primaryColorLight,
-        }
-            .withValues(alpha: 0.46),
-        AppColors.white,
-      );
+  Color _badgeBgFor(ColorScheme scheme, bool isDark) => switch (type) {
+        ColoringSnackbarType.success =>
+          isDark ? AppColors.darkSecondaryContainer : AppColors.secondaryContainer,
+        ColoringSnackbarType.error =>
+          isDark ? const Color(0xFF93000A) : const Color(0xFFFFDAD6),
+        ColoringSnackbarType.warning =>
+          isDark ? const Color(0xFF78350F) : AppColors.tertiaryContainer,
+        ColoringSnackbarType.info =>
+          isDark ? AppColors.darkPrimaryContainer : AppColors.primaryLight,
+        ColoringSnackbarType.loading =>
+          isDark ? AppColors.darkPrimaryContainer : AppColors.primaryLight,
+      };
+
+  Color _badgeFgFor(ColorScheme scheme, bool isDark) => switch (type) {
+        ColoringSnackbarType.success => isDark
+            ? const Color(0xFFCCFBF1)
+            : AppColors.onSecondaryContainer,
+        ColoringSnackbarType.error =>
+          isDark ? const Color(0xFFFFDAD6) : AppColors.toolRed,
+        ColoringSnackbarType.warning =>
+          isDark ? const Color(0xFFFEF3C7) : AppColors.onTertiaryContainer,
+        ColoringSnackbarType.info =>
+          isDark ? AppColors.primaryLight : AppColors.primary,
+        ColoringSnackbarType.loading =>
+          isDark ? AppColors.primaryLight : AppColors.primary,
+      };
 
   IconData get _icon => switch (type) {
-        ColoringSnackbarType.success => Icons.check_rounded,
-        ColoringSnackbarType.error => Icons.priority_high_rounded,
+        ColoringSnackbarType.success => Icons.check_circle_outline_rounded,
+        ColoringSnackbarType.error => Icons.error_outline_rounded,
         ColoringSnackbarType.warning => Icons.warning_amber_rounded,
-        ColoringSnackbarType.info => Icons.palette_rounded,
-        ColoringSnackbarType.loading => Icons.palette_rounded,
+        ColoringSnackbarType.info => Icons.palette_outlined,
+        ColoringSnackbarType.loading => Icons.brush_rounded,
       };
 
   @override
   Widget build(BuildContext context) {
-    final accent = _accent;
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardSurface =
+        isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
+    final hairline =
+        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+    final accent = _accentFor(scheme);
+    final badgeBg = _badgeBgFor(scheme, isDark);
+    final badgeFg = _badgeFgFor(scheme, isDark);
     final bool hasAction = actionLabel != null && onAction != null;
 
     return Semantics(
       liveRegion: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: _background,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: accent.withValues(alpha: 0.35)),
+          color: cardSurface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: hairline, width: 1),
           boxShadow: [
             BoxShadow(
-              color: AppColors.black.withValues(alpha: 0.12),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
+              color: AppColors.black.withValues(alpha: isDark ? 0.28 : 0.08),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Row(
             children: [
               Container(
                 width: 36,
                 height: 36,
-                decoration: const BoxDecoration(
-                  color: AppColors.white,
+                decoration: BoxDecoration(
+                  color: badgeBg,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
@@ -217,11 +240,11 @@ class ColoringSnackbarCardWidget extends StatelessWidget {
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
-                          strokeWidth: 2.4,
-                          valueColor: AlwaysStoppedAnimation<Color>(accent),
+                          strokeWidth: 2.2,
+                          valueColor: AlwaysStoppedAnimation<Color>(badgeFg),
                         ),
                       )
-                    : Icon(_icon, color: accent, size: 20),
+                    : Icon(_icon, color: badgeFg, size: 19),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -229,12 +252,12 @@ class ColoringSnackbarCardWidget extends StatelessWidget {
                   message,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Fredoka',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.onSurfaceLight,
-                    height: 1.25,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                    height: 1.3,
                   ),
                 ),
               ),
@@ -243,7 +266,9 @@ class ColoringSnackbarCardWidget extends StatelessWidget {
                 TextButton(
                   onPressed: onAction,
                   style: TextButton.styleFrom(
-                    backgroundColor: AppColors.white,
+                    backgroundColor: isDark
+                        ? AppColors.darkSurfaceContainerHigh
+                        : AppColors.cardLight,
                     foregroundColor: accent,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -254,7 +279,8 @@ class ColoringSnackbarCardWidget extends StatelessWidget {
                   child: Text(
                     actionLabel!,
                     style: const TextStyle(
-                      fontFamily: 'Fredoka',
+                      fontFamily: 'Inter',
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

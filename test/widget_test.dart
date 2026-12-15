@@ -1,4 +1,6 @@
+import 'package:coloring_book_app/core/theme/app_theme.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/local_template_repository.dart';
+import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
 import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
@@ -7,6 +9,10 @@ import 'package:coloring_book_app/features/coloring/presentation/canvas/svg_pain
 import 'package:coloring_book_app/features/coloring/presentation/canvas/widgets/drawing_tools_and_palette_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/creations/colored_images_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/gallery_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/tag_chip_widget.dart';
+import 'package:coloring_book_app/features/coloring/presentation/home/home_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/shell/main_shell_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -126,7 +132,7 @@ void main() {
   });
 
   group('DrawingToolsAndPaletteWidget', () {
-    testWidgets('renders all 7 tools and updates shades on color tap',
+    testWidgets('renders 6 tools without Pattern and keeps Glitter active',
         (tester) async {
       String selectedTool = 'bucket_fill';
       Color selectedColor = const Color(0xFF1E88E5);
@@ -153,11 +159,15 @@ void main() {
         'Pencil',
         'Brush',
         'Glitter',
-        'Pattern',
         'Marker',
       ]) {
         expect(find.text(label), findsOneWidget);
       }
+      expect(find.text('Pattern'), findsNothing);
+
+      await tester.tap(find.text('Glitter'));
+      await tester.pumpAndSettle();
+      expect(selectedTool, 'glitter');
 
       await tester.tap(find.text('Eraser'));
       await tester.pumpAndSettle();
@@ -190,7 +200,7 @@ void main() {
       expect(find.text('Playful Penguin'), findsOneWidget);
       expect(find.text('Rocket Adventure'), findsOneWidget);
 
-      await tester.tap(find.text('Space'));
+      await tester.tap(find.widgetWithText(TagChipWidget, 'Space'));
       await tester.pumpAndSettle();
 
       expect(find.text('Rocket Adventure'), findsOneWidget);
@@ -432,6 +442,178 @@ void main() {
       } finally {
         handle.dispose();
       }
+    });
+  });
+
+  group('Dabble Shell, Home & Settings', () {
+    testWidgets('navigates across Home, Gallery, Creations, and Settings tabs',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = StudioPreferences();
+      await prefs.load();
+      addTearDown(prefs.dispose);
+
+      await tester.pumpWidget(
+        AnimatedBuilder(
+          animation: prefs,
+          builder: (_, _) => MaterialApp(
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: prefs.darkMode ? ThemeMode.dark : ThemeMode.light,
+            home: MainShellScreen(
+              templateRepository: LocalTemplateRepository(),
+              storageRepository: _MemoryStorageRepository(),
+              exportService: _FakeExportService(),
+              shareService: _FakeShareService(),
+              studioPreferences: prefs,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ready to color today'), findsOneWidget);
+      expect(find.text('Start coloring'), findsOneWidget);
+
+      await tester.tap(find.text('Gallery'));
+      await tester.pumpAndSettle();
+      expect(find.text('Coloring gallery'), findsOneWidget);
+
+      await tester.tap(find.text('Creations'));
+      await tester.pumpAndSettle();
+      expect(find.text('My creations'), findsOneWidget);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Studio settings'), findsOneWidget);
+      expect(find.text('Paper grain'), findsOneWidget);
+
+      await tester.tap(find.text('Cold Press'));
+      await tester.pumpAndSettle();
+      expect(prefs.paperGrain, PaperGrain.coldPress);
+    });
+
+    testWidgets('HomeScreen displays Resume page card when saved artwork exists',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _MemoryStorageRepository();
+      await repo.saveArtwork(
+        template: const ColoringTemplate(
+          id: 'penguin',
+          title: 'Playful Penguin',
+          svgSource: 'assets/coloring_pages/penguin.svg',
+        ),
+        drawingJson: {'fillColors': {}},
+        previewPngBytes: Uint8List.fromList([
+          0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        ]),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: HomeScreen(
+            templateRepository: LocalTemplateRepository(),
+            storageRepository: repo,
+            exportService: _FakeExportService(),
+            shareService: _FakeShareService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Resume page'), findsOneWidget);
+      expect(find.text('In progress'), findsOneWidget);
+    });
+
+    testWidgets('ColoringSnackbarCardWidget renders Dabble paper card styles',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const Scaffold(
+            body: Column(
+              children: [
+                ColoringSnackbarCardWidget(
+                  message: 'Artwork saved!',
+                  type: ColoringSnackbarType.success,
+                ),
+                ColoringSnackbarCardWidget(
+                  message: 'Could not save artwork',
+                  type: ColoringSnackbarType.error,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Artwork saved!'), findsOneWidget);
+      expect(find.text('Could not save artwork'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_outline_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+    });
+
+    testWidgets('Liquid Glass dock handles rapid tab switching and reduced motion',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = StudioPreferences();
+      await prefs.load();
+      addTearDown(prefs.dispose);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            disableAnimations: false,
+          ),
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: MainShellScreen(
+              templateRepository: LocalTemplateRepository(),
+              storageRepository: _MemoryStorageRepository(),
+              exportService: _FakeExportService(),
+              shareService: _FakeShareService(),
+              studioPreferences: prefs,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.text('Ready to color today'), findsOneWidget);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Gallery'));
+      await tester.pumpAndSettle();
+      expect(find.text('Coloring gallery'), findsOneWidget);
+
+      // Verify reduced-motion mode renders cleanly too.
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            disableAnimations: true,
+          ),
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: MainShellScreen(
+              templateRepository: LocalTemplateRepository(),
+              storageRepository: _MemoryStorageRepository(),
+              exportService: _FakeExportService(),
+              shareService: _FakeShareService(),
+              studioPreferences: prefs,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Creations'));
+      await tester.pumpAndSettle();
+      expect(find.text('My creations'), findsOneWidget);
     });
   });
 }

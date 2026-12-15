@@ -101,9 +101,10 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
           Text(
             '${_tempWidth.round()} px',
             style: const TextStyle(
-              fontFamily: 'Fredoka',
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
+              fontFamily: 'Inter',
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              fontFeatures: [FontFeature.tabularFigures()],
               color: AppColors.textGrey,
             ),
           ),
@@ -147,7 +148,8 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                         minHeight: 48,
                       ),
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
+                        duration: const Duration(milliseconds: 120),
+                        curve: Curves.easeOut,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 8,
@@ -155,13 +157,13 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                         decoration: BoxDecoration(
                           color: isSelected
                               ? AppColors.primaryLight
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
+                              : AppColors.controlSurface,
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: isSelected
                                 ? AppColors.primary
-                                : AppColors.controlBorderStrong,
-                            width: isSelected ? 2 : 1,
+                                : AppColors.outlineVariant,
+                            width: isSelected ? 1.8 : 1,
                           ),
                         ),
                         child: Center(
@@ -169,12 +171,15 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                             '${preset.label}\n${preset.width.round()}px',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontFamily: 'Fredoka',
+                              fontFamily: 'Inter',
                               fontSize: 12,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                               fontWeight:
-                                  isSelected ? FontWeight.w600 : FontWeight.w500,
+                                  isSelected ? FontWeight.w700 : FontWeight.w600,
                               color: isSelected
-                                  ? AppColors.primaryVariantLight
+                                  ? AppColors.primary
                                   : AppColors.textHighEmphasisLight,
                             ),
                           ),
@@ -198,20 +203,18 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                     side: const BorderSide(
-                      color: AppColors.primaryVariantLight,
-                      width: 1.5,
+                      color: AppColors.outlineVariant,
+                      width: 1,
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    shape: const StadiumBorder(),
                   ),
                   child: const Text(
                     'Cancel',
                     style: TextStyle(
                       fontFamily: 'Fredoka',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.primaryVariantLight,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textHighEmphasisLight,
                     ),
                   ),
                 ),
@@ -222,9 +225,7 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    shape: const StadiumBorder(),
                   ),
                   onPressed: () {
                     HapticFeedback.lightImpact();
@@ -236,7 +237,7 @@ class _BrushSizePickerContentState extends State<BrushSizePickerContent> {
                     style: TextStyle(
                       fontFamily: 'Fredoka',
                       color: Colors.white,
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
