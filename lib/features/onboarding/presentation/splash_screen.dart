@@ -2,44 +2,34 @@ import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
-import 'package:coloring_book_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:coloring_book_app/features/auth/presentation/sign_in_screen.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
+import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
 import 'package:coloring_book_app/features/onboarding/presentation/theme_picker_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// First-install Splash & Welcome screen styled after Stitch's
 /// "Dabble — Splash & Welcome" design.
-class DabbleSplashScreen extends StatefulWidget {
-  final StudioPreferences studioPreferences;
-  final AuthRepository authRepository;
-  final VoidCallback onOnboardingComplete;
-
-  const DabbleSplashScreen({
-    super.key,
-    required this.studioPreferences,
-    required this.authRepository,
-    required this.onOnboardingComplete,
-  });
+class DabbleSplashScreen extends ConsumerStatefulWidget {
+  const DabbleSplashScreen({super.key});
 
   @override
-  State<DabbleSplashScreen> createState() => _DabbleSplashScreenState();
+  ConsumerState<DabbleSplashScreen> createState() => _DabbleSplashScreenState();
 }
 
-class _DabbleSplashScreenState extends State<DabbleSplashScreen> {
+class _DabbleSplashScreenState extends ConsumerState<DabbleSplashScreen> {
   bool _continuingAsGuest = false;
 
   void _openThemePicker({bool replaceCurrent = false}) {
     final route = DabbleMotion.route<void>(
       (_) => ThemePickerScreen(
-        studioPreferences: widget.studioPreferences,
         isOnboardingStep: true,
         onComplete: () {
           if (mounted) {
             Navigator.of(context).popUntil((r) => r.isFirst);
           }
-          widget.onOnboardingComplete();
         },
       ),
     );
@@ -51,13 +41,11 @@ class _DabbleSplashScreenState extends State<DabbleSplashScreen> {
   }
 
   void _openSignIn() {
-    widget.studioPreferences.triggerHaptic();
+    ref.read(studioPreferencesProvider.notifier).triggerHaptic();
     Navigator.push(
       context,
       DabbleMotion.route<void>(
         (_) => SignInScreen(
-          authRepository: widget.authRepository,
-          studioPreferences: widget.studioPreferences,
           onAuthenticated: () => _openThemePicker(replaceCurrent: true),
         ),
       ),
@@ -67,9 +55,9 @@ class _DabbleSplashScreenState extends State<DabbleSplashScreen> {
   Future<void> _continueAsGuest() async {
     if (_continuingAsGuest) return;
     setState(() => _continuingAsGuest = true);
-    widget.studioPreferences.triggerHaptic();
+    ref.read(studioPreferencesProvider.notifier).triggerHaptic();
     try {
-      await widget.authRepository.signInAsGuest();
+      await ref.read(authRepositoryProvider).signInAsGuest();
     } catch (_) {
       // Guest onboarding may always proceed offline locally.
     } finally {

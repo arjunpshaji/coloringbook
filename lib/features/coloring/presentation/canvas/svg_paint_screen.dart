@@ -18,9 +18,11 @@ import 'package:coloring_book_app/features/coloring/presentation/canvas/painters
 import 'package:coloring_book_app/features/coloring/presentation/canvas/widgets/brush_size_dialog.dart';
 import 'package:coloring_book_app/features/coloring/presentation/canvas/widgets/drawing_tools_and_palette_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/preview/colored_image_preview_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
 import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -31,13 +33,15 @@ import 'package:screenshot/screenshot.dart';
 
 /// Interactive SVG vector-region coloring canvas with 4-tier GPU caching,
 /// undo/redo command history, adaptive landscape rails, and local-first save.
-class SvgPaintScreen extends StatefulWidget {
+///
+/// Per-pointer drawing stays on dedicated [ValueNotifier] channels for 60 fps
+/// performance while repositories and studio preferences come from Riverpod.
+class SvgPaintScreen extends ConsumerStatefulWidget {
   final ColoringTemplate template;
   final SavedArtwork? existingArtwork;
-  final ArtworkStorageRepository storageRepository;
-  final GalleryExportService exportService;
-  final ShareService shareService;
-  final StudioPreferences? studioPreferences;
+  final ArtworkStorageRepository? storageRepository;
+  final GalleryExportService? exportService;
+  final ShareService? shareService;
 
   @visibleForTesting
   static Future<String> Function(String url)? debugSvgFetcher;
@@ -46,17 +50,20 @@ class SvgPaintScreen extends StatefulWidget {
     super.key,
     required this.template,
     this.existingArtwork,
-    required this.storageRepository,
-    required this.exportService,
-    required this.shareService,
-    this.studioPreferences,
+    this.storageRepository,
+    this.exportService,
+    this.shareService,
   });
 
   @override
-  State<SvgPaintScreen> createState() => _SvgPaintScreenState();
+  ConsumerState<SvgPaintScreen> createState() => _SvgPaintScreenState();
 }
 
-class _SvgPaintScreenState extends State<SvgPaintScreen> {
+class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
+  ArtworkStorageRepository get _storage =>
+      widget.storageRepository ?? ref.read(storageRepositoryProvider);
+  GalleryExportService? get _exportOverride => widget.exportService;
+  ShareService? get _shareOverride => widget.shareService;
   late final TransformationController _transformationController;
   final GlobalKey _viewportKey = GlobalKey();
 
@@ -396,7 +403,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
 
   Future<void> _loadSavedDrawing(SavedArtwork artwork) async {
     try {
-      final data = await widget.storageRepository.loadDrawingJson(artwork);
+      final data = await _storage.loadDrawingJson(artwork);
       if (data == null || !mounted) return;
 
       final Map<String, dynamic> strokesData = data.containsKey('strokes')
@@ -462,8 +469,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         }
       });
 
-      final strokeBytes =
-          await widget.storageRepository.loadStrokeLayerBytes(artwork);
+      final strokeBytes = await _storage.loadStrokeLayerBytes(artwork);
       if (strokeBytes != null && strokeBytes.isNotEmpty) {
         final scale = (data['strokeLayerScale'] as num?)?.toDouble() ?? 1.0;
         final codec = await ui.instantiateImageCodec(strokeBytes);
@@ -1227,7 +1233,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         targetSize: Size(exportSize, exportSize),
       );
 
-      final saved = await widget.storageRepository.saveArtwork(
+      final saved = await _storage.saveArtwork(
         template: widget.template,
         existingArtworkId: _activeSavedArtwork?.id,
         drawingJson: drawingData,
@@ -1235,6 +1241,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         previewPngBytes: previewBytes,
       );
 
+      await ref.read(artworksProvider.notifier).refresh();
       if (!mounted) return;
       _activeSavedArtwork = saved;
       _hasBeenReset = false;
@@ -1265,10 +1272,9 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
           (_) => ColoredImagePreviewScreen(
             artwork: saved,
             previewBytes: previewBytes,
-            storageRepository: widget.storageRepository,
-            exportService: widget.exportService,
-            shareService: widget.shareService,
-            studioPreferences: widget.studioPreferences,
+            storageRepository: _storage,
+            exportService: _exportOverride ?? ref.read(exportServiceProvider),
+            shareService: _shareOverride ?? ref.read(shareServiceProvider),
             onOpenArtwork: (selectedArtwork) {
               Navigator.pushReplacement(
                 context,
@@ -1284,7 +1290,6 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                     storageRepository: widget.storageRepository,
                     exportService: widget.exportService,
                     shareService: widget.shareService,
-                    studioPreferences: widget.studioPreferences,
                   ),
                 ),
               );
@@ -1620,8 +1625,9 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
         final isTablet =
             sizingInformation.deviceScreenType == DeviceScreenType.tablet;
 
-          final paperColor = widget.studioPreferences?.paperGrain.paperColor ??
-              AppColors.canvasDeskBottom;
+          final paperColor = ref.watch(
+            studioPreferencesProvider.select((s) => s.paperGrain.paperColor),
+          );
 
           return PopScope(
             canPop: !_isSavingArtwork && !_canSaveArtwork,

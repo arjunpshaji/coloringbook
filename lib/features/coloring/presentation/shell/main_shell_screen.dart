@@ -2,45 +2,28 @@ import 'dart:ui' as ui;
 
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
-import 'package:coloring_book_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
-import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
 import 'package:coloring_book_app/features/coloring/presentation/creations/colored_images_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/gallery_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/home/home_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
 import 'package:coloring_book_app/features/coloring/presentation/settings/settings_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Top-level 4-destination Dabble navigation shell featuring a floating
-/// Liquid Glass bottom capsule dock (`liquid-glass-dock`) with elastic
-/// drop-stretch sliding indicator and directional tab transitions.
-class MainShellScreen extends StatefulWidget {
-  final TemplateRepository templateRepository;
-  final ArtworkStorageRepository storageRepository;
-  final GalleryExportService exportService;
-  final ShareService shareService;
-  final StudioPreferences studioPreferences;
-  final AuthRepository? authRepository;
-
-  const MainShellScreen({
-    super.key,
-    required this.templateRepository,
-    required this.storageRepository,
-    required this.exportService,
-    required this.shareService,
-    required this.studioPreferences,
-    this.authRepository,
-  });
+/// borderless Liquid Glass bottom capsule dock with elastic drop-stretch
+/// indicator and directional tab transitions.
+class MainShellScreen extends ConsumerStatefulWidget {
+  const MainShellScreen({super.key});
 
   @override
-  State<MainShellScreen> createState() => _MainShellScreenState();
+  ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen>
+class _MainShellScreenState extends ConsumerState<MainShellScreen>
     with TickerProviderStateMixin {
-  int _selectedIndex = 0;
   int _previousIndex = 0;
-  final ValueNotifier<int> _libraryVersion = ValueNotifier<int>(0);
   late final AnimationController _tabTransitionController;
   late final Animation<double> _tabProgress;
 
@@ -83,82 +66,49 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   @override
   void dispose() {
-    _libraryVersion.dispose();
     _tabTransitionController.dispose();
     super.dispose();
   }
 
-  void _notifyLibraryChanged() {
-    _libraryVersion.value++;
-  }
-
-  void _selectTab(int index) {
-    if (_selectedIndex == index) return;
-    widget.studioPreferences.triggerHaptic();
-    setState(() {
-      _previousIndex = _selectedIndex;
-      _selectedIndex = index;
-    });
+  void _selectTab(int index, int currentIndex) {
+    if (currentIndex == index) return;
+    ref.read(studioPreferencesProvider.notifier).triggerHaptic();
+    _previousIndex = currentIndex;
+    ref.read(shellTabIndexProvider.notifier).select(index);
     _tabTransitionController.forward(from: 0.0);
   }
 
   @override
   Widget build(BuildContext context) {
+    final selectedIndex = ref.watch(shellTabIndexProvider);
+    ref.listen<int>(shellTabIndexProvider, (prev, next) {
+      if (prev != null && prev != next && !_tabTransitionController.isAnimating) {
+        _previousIndex = prev;
+        _tabTransitionController.forward(from: 0.0);
+      }
+    });
+
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final navBg =
         isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
     final hairline =
-        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+        isDark ? const Color(0xFF353238) : AppColors.outlineVariant;
     final isWide = MediaQuery.sizeOf(context).width >= 720;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
-    final pages = [
-      HomeScreen(
-        templateRepository: widget.templateRepository,
-        storageRepository: widget.storageRepository,
-        exportService: widget.exportService,
-        shareService: widget.shareService,
-        studioPreferences: widget.studioPreferences,
-        embeddedInShell: true,
-        refreshTrigger: _libraryVersion,
-        onBrowseGallery: () => _selectTab(1),
-        onLibraryChanged: _notifyLibraryChanged,
-      ),
-      GalleryScreen(
-        templateRepository: widget.templateRepository,
-        storageRepository: widget.storageRepository,
-        exportService: widget.exportService,
-        shareService: widget.shareService,
-        studioPreferences: widget.studioPreferences,
-        embeddedInShell: true,
-        refreshTrigger: _libraryVersion,
-        onLibraryChanged: _notifyLibraryChanged,
-      ),
-      ColoredImagesScreen(
-        storageRepository: widget.storageRepository,
-        exportService: widget.exportService,
-        shareService: widget.shareService,
-        studioPreferences: widget.studioPreferences,
-        embeddedInShell: true,
-        refreshTrigger: _libraryVersion,
-        onLibraryChanged: _notifyLibraryChanged,
-      ),
-      SettingsScreen(
-        studioPreferences: widget.studioPreferences,
-        templateRepository: widget.templateRepository,
-        storageRepository: widget.storageRepository,
-        authRepository: widget.authRepository,
-        embeddedInShell: true,
-        refreshTrigger: _libraryVersion,
-      ),
+    const pages = <Widget>[
+      HomeScreen(embeddedInShell: true),
+      GalleryScreen(embeddedInShell: true),
+      ColoredImagesScreen(embeddedInShell: true),
+      SettingsScreen(embeddedInShell: true),
     ];
 
-    final directionSign = _selectedIndex >= _previousIndex ? 1.0 : -1.0;
+    final directionSign = selectedIndex >= _previousIndex ? 1.0 : -1.0;
 
     final animatedBody = AnimatedBuilder(
       animation: _tabProgress,
-      child: IndexedStack(index: _selectedIndex, children: pages),
+      child: IndexedStack(index: selectedIndex, children: pages),
       builder: (context, stackChild) {
         if (disableAnimations) return stackChild!;
         final t = _tabProgress.value;
@@ -178,8 +128,8 @@ class _MainShellScreenState extends State<MainShellScreen>
         body: Row(
           children: [
             NavigationRail(
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: _selectTab,
+              selectedIndex: selectedIndex,
+              onDestinationSelected: (i) => _selectTab(i, selectedIndex),
               backgroundColor: navBg,
               indicatorColor: scheme.primaryContainer,
               selectedIconTheme: IconThemeData(color: scheme.primary),
@@ -216,8 +166,8 @@ class _MainShellScreenState extends State<MainShellScreen>
       extendBody: true,
       body: animatedBody,
       bottomNavigationBar: _LiquidGlassDock(
-        selectedIndex: _selectedIndex,
-        onSelectTab: _selectTab,
+        selectedIndex: selectedIndex,
+        onSelectTab: (i) => _selectTab(i, selectedIndex),
         destinations: _destinations,
       ),
     );
@@ -327,21 +277,21 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
 
     final dockSurface = isDark
         ? AppColors.darkSurfaceContainer.withValues(alpha: 0.78)
-        : AppColors.surfaceLight.withValues(alpha: 0.74);
+        : AppColors.surfaceLight.withValues(alpha: 0.76);
     final dockBorder = isDark
-        ? AppColors.darkOutlineVariant.withValues(alpha: 0.65)
-        : AppColors.outlineVariant.withValues(alpha: 0.75);
+        ? const Color(0xFF353238).withValues(alpha: 0.45)
+        : AppColors.outlineVariant.withValues(alpha: 0.55);
 
     final pillColors = isDark
         ? [
-            AppColors.darkSurfaceContainerHigh.withValues(alpha: 0.94),
-            scheme.primaryContainer.withValues(alpha: 0.72),
-            AppColors.darkSurfaceContainerHigh.withValues(alpha: 0.72),
+            scheme.primaryContainer.withValues(alpha: 0.62),
+            scheme.primaryContainer.withValues(alpha: 0.34),
+            AppColors.darkSurfaceContainerHigh.withValues(alpha: 0.18),
           ]
         : [
-            const Color(0xEBFFFFFF),
             scheme.primaryContainer.withValues(alpha: 0.72),
-            const Color(0x94FFFFFF),
+            scheme.primaryContainer.withValues(alpha: 0.40),
+            Colors.white.withValues(alpha: 0.18),
           ];
 
     return Padding(
@@ -429,21 +379,13 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
                                           end: const Alignment(0.7, 1.0),
                                           colors: pillColors,
                                         ),
-                                        border: Border.all(
-                                          color: isDark
-                                              ? AppColors.darkPrimary
-                                                  .withValues(alpha: 0.35)
-                                              : AppColors.white
-                                                  .withValues(alpha: 0.9),
-                                          width: 1,
-                                        ),
                                         boxShadow: [
                                           BoxShadow(
                                             color: scheme.primary
-                                                .withValues(alpha: 0.16),
-                                            blurRadius: 12,
-                                            spreadRadius: -2,
-                                            offset: const Offset(0, 4),
+                                                .withValues(alpha: 0.10),
+                                            blurRadius: 14,
+                                            spreadRadius: -1,
+                                            offset: const Offset(0, 3),
                                           ),
                                         ],
                                       ),
@@ -471,6 +413,10 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
                                     type: MaterialType.transparency,
                                     child: InkWell(
                                       borderRadius: BorderRadius.circular(999),
+                                      splashColor: Colors.transparent,
+                                      highlightColor: Colors.transparent,
+                                      hoverColor: Colors.transparent,
+                                      focusColor: Colors.transparent,
                                       onTap: () => widget.onSelectTab(i),
                                       child: SizedBox(
                                         height: tabHeight,

@@ -4,15 +4,12 @@ import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/features/auth/data/firebase_auth_repository.dart';
 import 'package:coloring_book_app/features/auth/data/local_auth_repository.dart';
 import 'package:coloring_book_app/features/auth/domain/repositories/auth_repository.dart';
-import 'package:coloring_book_app/features/coloring/data/repositories/local_artwork_storage_repository.dart';
-import 'package:coloring_book_app/features/coloring/data/repositories/local_template_repository.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
-import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
-import 'package:coloring_book_app/features/coloring/data/services/platform_export_service.dart';
-import 'package:coloring_book_app/features/coloring/data/services/platform_share_service.dart';
+import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
 import 'package:coloring_book_app/features/coloring/presentation/shell/main_shell_screen.dart';
 import 'package:coloring_book_app/features/onboarding/presentation/splash_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> main() async {
@@ -31,117 +28,57 @@ Future<void> main() async {
     authRepository = localAuth;
   }
 
-  final preferences = StudioPreferences();
-  await preferences.load();
+  final initialPrefs = await StudioPreferencesState.loadFromStorage();
 
   runApp(
-    ColoringBookApp(
-      authRepository: authRepository,
-      studioPreferences: preferences,
+    ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(authRepository),
+        initialPreferencesStateProvider.overrideWithValue(initialPrefs),
+      ],
+      child: const ColoringBookApp(),
     ),
   );
 }
 
-/// Standalone SVG vector-region coloring book application styled with Dabble.
-class ColoringBookApp extends StatefulWidget {
-  final AuthRepository? authRepository;
-  final StudioPreferences? studioPreferences;
-  final ArtworkStorageRepository? storageRepository;
-
-  const ColoringBookApp({
-    super.key,
-    this.authRepository,
-    this.studioPreferences,
-    this.storageRepository,
-  });
+/// Standalone SVG vector-region coloring book application powered by Riverpod
+/// and styled with Dabble's Liquid Glass & Warm Paper craft aesthetic.
+class ColoringBookApp extends ConsumerWidget {
+  const ColoringBookApp({super.key});
 
   @override
-  State<ColoringBookApp> createState() => _ColoringBookAppState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Select only the theme & routing slices so changing paperGrain or haptics
+    // never triggers a root MaterialApp rebuild.
+    final slice = ref.watch(
+      studioPreferencesProvider.select(
+        (s) => (
+          isLoaded: s.isLoaded,
+          onboardingDone: s.hasCompletedOnboarding,
+          palette: s.colorTheme,
+          darkMode: s.darkMode,
+        ),
+      ),
+    );
 
-class _ColoringBookAppState extends State<ColoringBookApp> {
-  final LocalTemplateRepository _templateRepository = LocalTemplateRepository();
-  late final ArtworkStorageRepository _storageRepository;
-  final PlatformExportService _exportService = PlatformExportService();
-  final PlatformShareService _shareService = PlatformShareService();
-
-  late final StudioPreferences _studioPreferences;
-  late final AuthRepository _authRepository;
-  bool _ownsPreferences = false;
-  bool _ownsLocalAuth = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _storageRepository =
-        widget.storageRepository ?? LocalArtworkStorageRepository();
-    if (widget.studioPreferences != null) {
-      _studioPreferences = widget.studioPreferences!;
-    } else {
-      _studioPreferences = StudioPreferences();
-      _ownsPreferences = true;
-      _studioPreferences.load();
-    }
-
-    if (widget.authRepository != null) {
-      _authRepository = widget.authRepository!;
-    } else {
-      final localAuth = LocalAuthRepository();
-      _authRepository = localAuth;
-      _ownsLocalAuth = true;
-      localAuth.loadSavedUser();
-    }
-  }
-
-  @override
-  void dispose() {
-    if (_ownsPreferences) _studioPreferences.dispose();
-    if (_ownsLocalAuth && _authRepository is LocalAuthRepository) {
-      _authRepository.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _studioPreferences,
-      builder: (context, _) {
-        final palette = _studioPreferences.colorTheme;
-        final isReady = _studioPreferences.isLoaded;
-
-        return MaterialApp(
-          title: AppConfig.appName,
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.themeFor(palette, Brightness.light),
-          darkTheme: AppTheme.themeFor(palette, Brightness.dark),
-          themeMode:
-              _studioPreferences.darkMode ? ThemeMode.dark : ThemeMode.light,
-          home: !isReady
-              ? const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
-                )
-              : AnimatedSwitcher(
-                  duration: DabbleMotion.surfaceEnterDuration,
-                  child: _studioPreferences.hasCompletedOnboarding
-                      ? MainShellScreen(
-                          key: const ValueKey('main-shell'),
-                          templateRepository: _templateRepository,
-                          storageRepository: _storageRepository,
-                          exportService: _exportService,
-                          shareService: _shareService,
-                          studioPreferences: _studioPreferences,
-                          authRepository: _authRepository,
-                        )
-                      : DabbleSplashScreen(
-                          key: const ValueKey('onboarding-splash'),
-                          studioPreferences: _studioPreferences,
-                          authRepository: _authRepository,
-                          onOnboardingComplete: () => setState(() {}),
-                        ),
-                ),
-        );
-      },
+    return MaterialApp(
+      title: AppConfig.appName,
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.themeFor(slice.palette, Brightness.light),
+      darkTheme: AppTheme.themeFor(slice.palette, Brightness.dark),
+      themeMode: slice.darkMode ? ThemeMode.dark : ThemeMode.light,
+      home: !slice.isLoaded
+          ? const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            )
+          : AnimatedSwitcher(
+              duration: DabbleMotion.surfaceEnterDuration,
+              child: slice.onboardingDone
+                  ? const MainShellScreen(key: ValueKey('main-shell'))
+                  : const DabbleSplashScreen(
+                      key: ValueKey('onboarding-splash'),
+                    ),
+            ),
     );
   }
 }
