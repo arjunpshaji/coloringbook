@@ -80,7 +80,13 @@ class FavoritesNotifier extends AsyncNotifier<Set<String>> {
           await ref.read(templateRepositoryProvider).toggleFavorite(templateId);
       state = AsyncData(updated);
     } catch (e, st) {
-      state = AsyncData(previous);
+      final current = Set<String>.from(state.value ?? <String>{});
+      if (previous.contains(templateId)) {
+        current.add(templateId);
+      } else {
+        current.remove(templateId);
+      }
+      state = AsyncData(current);
       Error.throwWithStackTrace(e, st);
     }
   }
@@ -116,6 +122,8 @@ class ArtworksLibraryState {
 }
 
 class ArtworksNotifier extends AsyncNotifier<ArtworksLibraryState> {
+  int _generation = 0;
+
   @override
   Future<ArtworksLibraryState> build() async {
     return _fetchLibrary();
@@ -126,8 +134,13 @@ class ArtworksNotifier extends AsyncNotifier<ArtworksLibraryState> {
     final items = await storage.listArtworks();
     final previewEntries = await Future.wait(
       items.map((art) async {
-        final bytes = await storage.loadPreviewBytes(art);
-        return bytes == null ? null : MapEntry(art.id, bytes);
+        try {
+          final bytes = await storage.loadPreviewBytes(art);
+          return bytes == null ? null : MapEntry(art.id, bytes);
+        } catch (e) {
+          debugPrint('Failed to load preview for ${art.id}: $e');
+          return null;
+        }
       }),
     );
     final previews = <String, Uint8List>{
@@ -141,15 +154,20 @@ class ArtworksNotifier extends AsyncNotifier<ArtworksLibraryState> {
     );
   }
 
-  /// Refreshes artwork metadata and thumbnails after a save or reset.
+  /// Refreshes artwork metadata and thumbnails after a save or reset,
+  /// discarding snapshots that predate a mutation such as deletion.
   Future<void> refresh() async {
-    state = AsyncData(await _fetchLibrary());
+    final opGeneration = _generation;
+    final next = await _fetchLibrary();
+    if (!ref.mounted || opGeneration != _generation) return;
+    state = AsyncData(next);
   }
 
   /// Deletes an artwork and updates in-memory caches without re-reading disk.
   Future<void> deleteArtwork(String artworkId) async {
     final storage = ref.read(storageRepositoryProvider);
     await storage.deleteArtwork(artworkId);
+    _generation++;
     final current = state.value;
     if (current == null) {
       await refresh();

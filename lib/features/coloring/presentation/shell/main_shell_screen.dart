@@ -416,7 +416,6 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
                                       splashColor: Colors.transparent,
                                       highlightColor: Colors.transparent,
                                       hoverColor: Colors.transparent,
-                                      focusColor: Colors.transparent,
                                       onTap: () => widget.onSelectTab(i),
                                       child: SizedBox(
                                         height: tabHeight,

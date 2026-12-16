@@ -28,6 +28,7 @@ class SettingsScreen extends ConsumerWidget {
         (_) => SignInScreen(
           showGuestOption: false,
           onAuthenticated: () {
+            ref.invalidate(authUserProvider);
             if (context.mounted) {
               Navigator.pop(context);
               ColoringSnackbar.show(

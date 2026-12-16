@@ -42,12 +42,22 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen> {
     SavedArtwork? existing,
   ) async {
     ref.read(studioPreferencesProvider.notifier).triggerHaptic();
+    var resolvedExisting = existing;
+    if (resolvedExisting == null && ref.read(artworksProvider).isLoading) {
+      try {
+        final loaded = await ref.read(artworksProvider.future);
+        resolvedExisting = loaded.latestByTemplate[template.id];
+      } catch (_) {
+        // Proceed cleanly if library loading fails.
+      }
+      if (!mounted) return;
+    }
     await Navigator.push(
       context,
       DabbleMotion.route<void>(
         (_) => SvgPaintScreen(
           template: template,
-          existingArtwork: existing,
+          existingArtwork: resolvedExisting,
         ),
       ),
     );

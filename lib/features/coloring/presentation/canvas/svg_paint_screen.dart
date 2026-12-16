@@ -1242,7 +1242,6 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
         previewPngBytes: previewBytes,
       );
 
-      await ref.read(artworksProvider.notifier).refresh();
       if (!mounted) return;
       _activeSavedArtwork = saved;
       _hasBeenReset = false;
@@ -1255,6 +1254,13 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
           }),
         );
       setState(() => _isSavingArtwork = false);
+
+      try {
+        await ref.read(artworksProvider.notifier).refresh();
+      } catch (e) {
+        debugPrint('Failed to refresh artwork library after save: $e');
+      }
+      if (!mounted) return;
 
       ColoringSnackbar.show(
         context,

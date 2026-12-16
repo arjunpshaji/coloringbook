@@ -38,12 +38,22 @@ class HomeScreen extends ConsumerWidget {
     SavedArtwork? existing,
   }) async {
     ref.read(studioPreferencesProvider.notifier).triggerHaptic();
+    var resolvedExisting = existing;
+    if (resolvedExisting == null && ref.read(artworksProvider).isLoading) {
+      try {
+        final loaded = await ref.read(artworksProvider.future);
+        resolvedExisting = loaded.latestByTemplate[template.id];
+      } catch (_) {
+        // Proceed cleanly if library loading fails.
+      }
+      if (!context.mounted) return;
+    }
     await Navigator.push(
       context,
       DabbleMotion.route<void>(
         (_) => SvgPaintScreen(
           template: template,
-          existingArtwork: existing,
+          existingArtwork: resolvedExisting,
         ),
       ),
     );
@@ -114,6 +124,7 @@ class HomeScreen extends ConsumerWidget {
               await ref.read(artworksProvider.notifier).refresh();
             },
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(
                 16,
                 10,
@@ -296,6 +307,7 @@ class _EditorialTopBar extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   label: 'Active theme: $themeLabel',
+                  onTap: onTapTheme,
                   excludeSemantics: true,
                   child: Material(
                     type: MaterialType.transparency,
@@ -431,6 +443,7 @@ class _StudioStoryRing extends StatelessWidget {
       child: Semantics(
         button: true,
         label: 'Open ${template.title} coloring page',
+        onTap: onTap,
         excludeSemantics: true,
         child: Material(
           type: MaterialType.transparency,
@@ -612,15 +625,20 @@ class _EditorialHeroCard extends StatelessWidget {
             right: 12,
             child: Row(
               children: [
-                _FrostedStatusPill(
-                  label: isResume
-                      ? 'Active sheet · $themeLabel'
-                      : 'Featured · $themeLabel',
-                  backgroundColor: overlayFill,
-                  borderColor: overlayBorder,
-                  textColor: scheme.onSurface,
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _FrostedStatusPill(
+                      label: isResume
+                          ? 'Active sheet · $themeLabel'
+                          : 'Featured · $themeLabel',
+                      backgroundColor: overlayFill,
+                      borderColor: overlayBorder,
+                      textColor: scheme.onSurface,
+                    ),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 _FrostedStatusPill(
                   label: isResume ? 'In progress' : 'Fresh sheet',
                   backgroundColor: isResume
@@ -893,6 +911,8 @@ class _FrostedStatusPill extends StatelessWidget {
           ),
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: 'Inter',
               fontSize: 11.5,
