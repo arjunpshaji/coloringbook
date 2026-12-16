@@ -24,6 +24,13 @@ class HomeScreen extends ConsumerWidget {
     this.embeddedInShell = false,
   });
 
+  String _mindfulGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning · Unhurried sketchbook time';
+    if (hour < 17) return 'Good afternoon · Calm studio space';
+    return 'Good evening · Quiet nighttime coloring';
+  }
+
   Future<void> _openTemplate(
     BuildContext context,
     WidgetRef ref,
@@ -120,23 +127,35 @@ class HomeScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. Minimal Editorial Top Header
+                        // 1. Minimal Editorial Top Header + Mindful Greeting
                         DabbleFadeSlideIn(
-                          child: _EditorialTopBar(
-                            themeLabel: ext.colorTheme.label,
-                            userInitial: user != null && !user.isGuest
-                                ? user.initial
-                                : null,
-                            onTapTheme: () => _openThemePicker(context, ref),
-                            onTapAvatar: () {
-                              ref
-                                  .read(studioPreferencesProvider.notifier)
-                                  .triggerHaptic();
-                              ref.read(shellTabIndexProvider.notifier).select(3);
-                            },
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _EditorialTopBar(
+                                themeLabel: ext.colorTheme.label,
+                                userInitial: user != null && !user.isGuest
+                                    ? user.initial
+                                    : null,
+                                onTapTheme: () => _openThemePicker(context, ref),
+                                onTapAvatar: () {
+                                  ref
+                                      .read(studioPreferencesProvider.notifier)
+                                      .triggerHaptic();
+                                  ref
+                                      .read(shellTabIndexProvider.notifier)
+                                      .select(3);
+                                },
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _mindfulGreeting(),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
 
                         // 2. Instagram-style Studio Stories Tray
                         if (templates.isNotEmpty) ...[
@@ -535,7 +554,7 @@ class _EditorialHeroCard extends StatelessWidget {
       height: 368,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.paperWarmRag,
+        color: isDark ? AppColors.darkSurfaceContainer : AppColors.paperWarmRag,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: ext.hairlineBorder),
         boxShadow: [
@@ -549,28 +568,38 @@ class _EditorialHeroCard extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Tactile paper wash backdrop
+          // Framed gallery-wall paper mat around line art
           Positioned.fill(
             child: InkWell(
               onTap: onOpenCanvas,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(26, 48, 26, 98),
-                child: Center(
-                  child: thumbBytes != null
-                      ? Image.memory(
-                          thumbBytes!,
-                          fit: BoxFit.contain,
-                        )
-                      : (template.isAssetSvg
-                          ? SvgPicture.asset(
-                              template.svgSource,
-                              fit: BoxFit.contain,
-                            )
-                          : Icon(
-                              Icons.palette_outlined,
-                              size: 64,
-                              color: scheme.primary,
-                            )),
+                padding: const EdgeInsets.fromLTRB(18, 46, 18, 92),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: ext.hairlineBorder.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Center(
+                    child: thumbBytes != null
+                        ? Image.memory(
+                            thumbBytes!,
+                            fit: BoxFit.contain,
+                          )
+                        : (template.isAssetSvg
+                            ? SvgPicture.asset(
+                                template.svgSource,
+                                fit: BoxFit.contain,
+                              )
+                            : Icon(
+                                Icons.palette_outlined,
+                                size: 64,
+                                color: scheme.primary,
+                              )),
+                  ),
                 ),
               ),
             ),
@@ -739,7 +768,9 @@ class _CuratedSpotlightCard extends StatelessWidget {
       height: 190,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.paperColdPress,
+        color: isDark
+            ? AppColors.darkSurfaceContainer
+            : AppColors.paperColdPress,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: ext.hairlineBorder),
       ),
@@ -747,17 +778,27 @@ class _CuratedSpotlightCard extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 74),
-            child: template.isAssetSvg
-                ? SvgPicture.asset(
-                    template.svgSource,
-                    fit: BoxFit.contain,
-                  )
-                : Icon(
-                    Icons.collections_outlined,
-                    size: 48,
-                    color: scheme.secondary,
-                  ),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 74),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: ext.hairlineBorder.withValues(alpha: 0.45),
+                ),
+              ),
+              child: template.isAssetSvg
+                  ? SvgPicture.asset(
+                      template.svgSource,
+                      fit: BoxFit.contain,
+                    )
+                  : Icon(
+                      Icons.collections_outlined,
+                      size: 48,
+                      color: scheme.secondary,
+                    ),
+            ),
           ),
           Positioned(
             left: 12,

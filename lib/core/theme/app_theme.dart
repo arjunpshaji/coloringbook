@@ -230,9 +230,9 @@ class AppTheme {
       onError: const Color(0xFF690005),
       surface: AppColors.darkSurfaceContainer,
       onSurface: AppColors.darkOnSurface,
-      onSurfaceVariant: const Color(0xFFC5C0C6),
-      outline: const Color(0xFF8E8890),
-      outlineVariant: const Color(0xFF353238),
+      onSurfaceVariant: AppColors.darkOnSurfaceVariant,
+      outline: const Color(0xFF8C8F98),
+      outlineVariant: AppColors.darkOutlineVariant,
     );
 
     return ThemeData(
@@ -244,7 +244,7 @@ class AppTheme {
         DabbleThemeExtension(
           colorTheme: palette,
           screenGradient: palette.screenGradientFor(Brightness.dark),
-          hairlineBorder: const Color(0xFF353238),
+          hairlineBorder: AppColors.darkOutlineVariant,
           cardWellSurface: AppColors.darkSurfaceContainerLow,
         ),
       ],

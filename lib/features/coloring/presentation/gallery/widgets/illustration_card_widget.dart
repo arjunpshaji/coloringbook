@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
+import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,13 +78,12 @@ class _IllustrationCardWidgetState extends State<IllustrationCardWidget>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ext = DabbleThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardSurface =
         isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
-    final wellSurface =
-        isDark ? AppColors.darkSurfaceContainerLow : AppColors.cardLight;
-    final hairline =
-        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+    final wellSurface = ext.cardWellSurface;
+    final hairline = ext.hairlineBorder;
 
     return DabblePressScale(
       pressedScale: 0.96,
@@ -194,7 +194,7 @@ class _IllustrationCardWidgetState extends State<IllustrationCardWidget>
                                 width: 32,
                                 height: 32,
                                 decoration: BoxDecoration(
-                                  color: AppColors.white.withValues(alpha: 0.94),
+                                  color: cardSurface.withValues(alpha: 0.94),
                                   shape: BoxShape.circle,
                                   border: Border.all(color: hairline),
                                 ),
@@ -227,7 +227,7 @@ class _IllustrationCardWidgetState extends State<IllustrationCardWidget>
                               width: 32,
                               height: 32,
                               decoration: BoxDecoration(
-                                color: AppColors.white.withValues(alpha: 0.94),
+                                color: cardSurface.withValues(alpha: 0.94),
                                 shape: BoxShape.circle,
                                 border: Border.all(color: hairline),
                               ),

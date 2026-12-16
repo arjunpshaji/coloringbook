@@ -3,15 +3,28 @@ import 'dart:math' as math;
 import 'package:coloring_book_app/core/constants/app_assets.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
+import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Dock / rails containing the 7 coloring tools, brush size shortcut,
-/// 21 base swatches, and dynamic 8-tint shade bar.
+/// Curated harmonious pigment pack modeled after mindful coloring apps (Lake,
+/// Pigment, Zen Color) so artists can color with cohesive palettes immediately.
+class CuratedPigmentPalette {
+  final String name;
+  final List<Color> colors;
+
+  const CuratedPigmentPalette({
+    required this.name,
+    required this.colors,
+  });
+}
+
+/// Dock / rails containing the 6 coloring tools, brush size shortcut,
+/// curated artist pigment packs, and dynamic 8-tint shade bar.
 ///
-/// Uses an elevated studio bottom dock in portrait and floating studio side
-/// rails in landscape so text, tooltips, and scrolling remain natural.
+/// Adapts smoothly to both Light Warm Linen and Dark Zen Charcoal modes while
+/// keeping a studio bottom dock in portrait and side rails in landscape.
 class DrawingToolsAndPaletteWidget extends StatefulWidget {
   final String selectedTool;
   final Color selectedColor;
@@ -48,51 +61,133 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
     );
   }
 
-  static const List<Color> baseColors = [
-    Color(0xFF1E88E5), // Blue - initial default
-    Color(0xFFE53935), // Red
-    Color(0xFF7CB342), // Green
-    Color(0xFFFDD835), // Yellow
-    Color(0xFF8E24AA), // Purple
-    Color(0xFFFFA726), // Orange
-    Color(0xFFEC407A), // Pink
-    Color(0xFF6D4C41), // Brown
-    Color(0xFF00ACC1), // Cyan
-    Color(0xFF3949AB), // Indigo
-    Color(0xFF00897B), // Teal
-    Color(0xFF5E35B1), // Deep Purple
-    Color(0xFFD81B60), // Deep Pink
-    Color(0xFFFB8C00), // Deep Orange
-    Color(0xFF43A047), // Dark Green
-    Color(0xFFA1887F), // Soft Brown (Taupe)
-    Color(0xFF9E9D24), // Olive
-    Color(0xFF6A1B9A), // Dark Violet
-    Color(0xFF26A69A), // Turquoise
-    Color(0xFFBDBDBD), // Grey
-    Color(0xFF000000), // Black
+  static const List<CuratedPigmentPalette> curatedPalettes = [
+    CuratedPigmentPalette(
+      name: 'Studio Mix',
+      colors: [
+        Color(0xFF2D6373), // Mineral Teal (default)
+        Color(0xFFA8334C), // Venetian Crimson
+        Color(0xFF4A7856), // Garden Sage
+        Color(0xFFD49A3A), // Warm Ochre
+        Color(0xFF7B4B75), // Dusty Plum
+        Color(0xFFC76D45), // Burnt Terracotta
+        Color(0xFFD16D82), // Rosehip Petal
+        Color(0xFF6B4E3D), // Espresso Bark
+        Color(0xFF4E8995), // Aegean Surf
+        Color(0xFF465C7A), // Deep Fjord
+        Color(0xFF7D8C56), // Olive Branch
+        Color(0xFF9C727E), // Mauve Chalk
+        Color(0xFFB5A999), // Sandstone
+        Color(0xFF26272B), // Charcoal Ink
+      ],
+    ),
+    CuratedPigmentPalette(
+      name: 'Botanical',
+      colors: [
+        Color(0xFF2E5C4E),
+        Color(0xFF567D63),
+        Color(0xFF8AA88E),
+        Color(0xFFC2CEB5),
+        Color(0xFFA66B4F),
+        Color(0xFFC79B74),
+        Color(0xFF8C6B62),
+        Color(0xFFB58C94),
+        Color(0xFF5E534A),
+      ],
+    ),
+    CuratedPigmentPalette(
+      name: 'Pastel',
+      colors: [
+        Color(0xFFE3A6B2),
+        Color(0xFFF0C7A8),
+        Color(0xFFEBD99E),
+        Color(0xFFB3D1BA),
+        Color(0xFFA8C7CF),
+        Color(0xFFB9BED9),
+        Color(0xFFCBBAD6),
+        Color(0xFFE5DFD5),
+      ],
+    ),
+    CuratedPigmentPalette(
+      name: 'Terracotta',
+      colors: [
+        Color(0xFF9E472A),
+        Color(0xFFC46B43),
+        Color(0xFFD9955B),
+        Color(0xFFE3C088),
+        Color(0xFF8A3846),
+        Color(0xFF5D6E59),
+        Color(0xFF7A6855),
+        Color(0xFF3E302B),
+      ],
+    ),
+    CuratedPigmentPalette(
+      name: 'Nordic',
+      colors: [
+        Color(0xFF384E63),
+        Color(0xFF5C768D),
+        Color(0xFF8BA4B8),
+        Color(0xFF54736E),
+        Color(0xFF91A8A3),
+        Color(0xFFB5A292),
+        Color(0xFFD4CBBF),
+        Color(0xFF2A2D34),
+      ],
+    ),
   ];
 
+  static List<Color> get baseColors => curatedPalettes.first.colors;
+
   static const Map<int, String> _baseColorNames = {
-    0xFF1E88E5: 'Blue',
+    0xFF2D6373: 'Mineral Teal',
+    0xFFA8334C: 'Venetian Crimson',
+    0xFF4A7856: 'Garden Sage',
+    0xFFD49A3A: 'Warm Ochre',
+    0xFF7B4B75: 'Dusty Plum',
+    0xFFC76D45: 'Burnt Terracotta',
+    0xFFD16D82: 'Rosehip Petal',
+    0xFF6B4E3D: 'Espresso Bark',
+    0xFF4E8995: 'Aegean Surf',
+    0xFF465C7A: 'Deep Fjord',
+    0xFF7D8C56: 'Olive Branch',
+    0xFF9C727E: 'Mauve Chalk',
+    0xFFB5A999: 'Sandstone',
+    0xFF26272B: 'Charcoal Ink',
+    0xFF2E5C4E: 'Deep Eucalyptus',
+    0xFF567D63: 'Forest Moss',
+    0xFF8AA88E: 'Sage Wash',
+    0xFFC2CEB5: 'Lichen Pale',
+    0xFFA66B4F: 'Clay Sienna',
+    0xFFC79B74: 'Raw Linen',
+    0xFF8C6B62: 'Mushroom Taupe',
+    0xFFB58C94: 'Pressed Rose',
+    0xFF5E534A: 'Umber Soil',
+    0xFFE3A6B2: 'Blush Petal',
+    0xFFF0C7A8: 'Peach Nectar',
+    0xFFEBD99E: 'Buttercream',
+    0xFFB3D1BA: 'Mint Dew',
+    0xFFA8C7CF: 'Seafoam Glass',
+    0xFFB9BED9: 'Periwinkle Mist',
+    0xFFCBBAD6: 'Lavender Fog',
+    0xFFE5DFD5: 'Warm Pearl',
+    0xFF9E472A: 'Sunlit Clay',
+    0xFFC46B43: 'Spiced Terracotta',
+    0xFFD9955B: 'Cinnamon Amber',
+    0xFFE3C088: 'Honey Sand',
+    0xFF8A3846: 'Mulberry Wine',
+    0xFF5D6E59: 'Olive Leaf',
+    0xFF7A6855: 'Driftwood',
+    0xFF3E302B: 'Cocoa Ink',
+    0xFF384E63: 'Fjord Deep',
+    0xFF5C768D: 'Nordic Slate',
+    0xFF8BA4B8: 'Glacier Mist',
+    0xFF54736E: 'Spruce Green',
+    0xFF91A8A3: 'Sea Mist',
+    0xFFB5A292: 'Warm Birch',
+    0xFFD4CBBF: 'Stone Cream',
+    0xFF2A2D34: 'Slate Charcoal',
+    0xFF1E88E5: 'Cobalt Blue',
     0xFFE53935: 'Red',
-    0xFF7CB342: 'Green',
-    0xFFFDD835: 'Yellow',
-    0xFF8E24AA: 'Purple',
-    0xFFFFA726: 'Orange',
-    0xFFEC407A: 'Pink',
-    0xFF6D4C41: 'Brown',
-    0xFF00ACC1: 'Cyan',
-    0xFF3949AB: 'Indigo',
-    0xFF00897B: 'Teal',
-    0xFF5E35B1: 'Deep Purple',
-    0xFFD81B60: 'Deep Pink',
-    0xFFFB8C00: 'Deep Orange',
-    0xFF43A047: 'Dark Green',
-    0xFFA1887F: 'Taupe',
-    0xFF9E9D24: 'Olive',
-    0xFF6A1B9A: 'Dark Violet',
-    0xFF26A69A: 'Turquoise',
-    0xFFBDBDBD: 'Grey',
     0xFF000000: 'Black',
     0xFFFFFFFF: 'White',
   };
@@ -101,7 +196,7 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
   static String colorNameFor(Color color) {
     final named = _baseColorNames[color.toARGB32()];
     if (named != null) return named;
-    return 'Custom color';
+    return 'Custom pigment';
   }
 
   @override
@@ -112,8 +207,10 @@ class DrawingToolsAndPaletteWidget extends StatefulWidget {
 class _DrawingToolsAndPaletteWidgetState
     extends State<DrawingToolsAndPaletteWidget> {
   final GlobalKey<TooltipState> _helpTooltipKey = GlobalKey<TooltipState>();
+  int _activePaletteIndex = 0;
   late Color _selectedBaseColor;
   late Color _selectedShadeColor;
+  late Color _lastNonEraserColor;
   late List<Color> _shades;
 
   @override
@@ -121,6 +218,9 @@ class _DrawingToolsAndPaletteWidgetState
     super.initState();
     _selectedBaseColor = widget.selectedColor;
     _selectedShadeColor = widget.selectedColor;
+    _lastNonEraserColor = widget.selectedColor != const Color(0xFFFFFFFF)
+        ? widget.selectedColor
+        : DrawingToolsAndPaletteWidget.baseColors.first;
     _shades = DrawingToolsAndPaletteWidget.generateShades(_selectedBaseColor);
   }
 
@@ -131,6 +231,9 @@ class _DrawingToolsAndPaletteWidgetState
         widget.selectedColor != _selectedShadeColor) {
       _selectedBaseColor = widget.selectedColor;
       _selectedShadeColor = widget.selectedColor;
+      if (widget.selectedColor != const Color(0xFFFFFFFF)) {
+        _lastNonEraserColor = widget.selectedColor;
+      }
       _shades = DrawingToolsAndPaletteWidget.generateShades(_selectedBaseColor);
     }
   }
@@ -139,6 +242,9 @@ class _DrawingToolsAndPaletteWidgetState
     setState(() {
       _selectedBaseColor = base;
       _selectedShadeColor = base;
+      if (base != const Color(0xFFFFFFFF)) {
+        _lastNonEraserColor = base;
+      }
       _shades = DrawingToolsAndPaletteWidget.generateShades(base);
     });
     widget.onColorSelected(base);
@@ -147,26 +253,49 @@ class _DrawingToolsAndPaletteWidgetState
   void _selectShade(Color shade) {
     setState(() {
       _selectedShadeColor = shade;
+      if (shade != const Color(0xFFFFFFFF)) {
+        _lastNonEraserColor = shade;
+      }
     });
     widget.onColorSelected(shade);
   }
 
+  void _selectPalettePack(int index) {
+    if (_activePaletteIndex == index) return;
+    HapticFeedback.selectionClick();
+    final pack = DrawingToolsAndPaletteWidget.curatedPalettes[index];
+    setState(() {
+      _activePaletteIndex = index;
+    });
+    if (!pack.colors.contains(_selectedBaseColor) && pack.colors.isNotEmpty) {
+      _selectBaseColor(pack.colors.first);
+      if (widget.selectedTool == 'eraser') {
+        widget.onToolSelected('brush');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ext = DabbleThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dockSurface =
+        isDark ? AppColors.darkSurfaceContainer : AppColors.dockSurface;
     final isEraser = widget.selectedTool == 'eraser';
     final isFill = widget.selectedTool == 'bucket_fill';
 
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      padding: const EdgeInsets.fromLTRB(0, 8, 0, 10),
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
       decoration: BoxDecoration(
-        color: AppColors.dockSurface,
+        color: dockSurface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.dockBorder),
+        border: Border.all(color: ext.hairlineBorder),
         boxShadow: [
           BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
+            color: AppColors.black.withValues(alpha: isDark ? 0.28 : 0.05),
+            blurRadius: 16,
             offset: const Offset(0, 4),
           ),
         ],
@@ -175,19 +304,32 @@ class _DrawingToolsAndPaletteWidgetState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildDockHeader(isEraser: isEraser, isFill: isFill),
+          _buildDockHeader(
+            context,
+            isEraser: isEraser,
+            isFill: isFill,
+            scheme: scheme,
+            ext: ext,
+          ),
           const SizedBox(height: 6),
-          _buildToolRow(),
+          _buildToolRow(context, dockSurface, scheme, ext),
           const SizedBox(height: 8),
-          _buildShadesSlot(isEraser: isEraser),
-          const SizedBox(height: 6),
+          _buildShadesSlot(isEraser: isEraser, scheme: scheme, ext: ext),
+          const SizedBox(height: 4),
+          _buildPalettePackChips(scheme, ext),
           _buildPaletteRow(),
         ],
       ),
     );
   }
 
-  Widget _buildDockHeader({required bool isEraser, required bool isFill}) {
+  Widget _buildDockHeader(
+    BuildContext context, {
+    required bool isEraser,
+    required bool isFill,
+    required ColorScheme scheme,
+    required DabbleThemeExtension ext,
+  }) {
     final activeColor = isEraser ? AppColors.white : _selectedShadeColor;
     final activeName = isEraser
         ? 'Eraser'
@@ -215,11 +357,11 @@ class _DrawingToolsAndPaletteWidgetState
                       : 'Drag on canvas to color',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: AppColors.textMediumEmphasisLight,
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -254,14 +396,14 @@ class _DrawingToolsAndPaletteWidgetState
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: AppColors.controlSurface,
+                  color: ext.cardWellSurface,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.dockBorder),
+                  border: Border.all(color: ext.hairlineBorder),
                 ),
-                child: const Icon(
-                  Icons.help_outline_rounded,
-                  size: 18,
-                  color: AppColors.textMediumEmphasisLight,
+                child: Icon(
+                  Icons.question_mark_rounded,
+                  size: 16,
+                  color: scheme.primary,
                 ),
               ),
             ),
@@ -271,137 +413,143 @@ class _DrawingToolsAndPaletteWidgetState
     );
   }
 
-  Widget _buildToolRow() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: DrawingToolsAndPaletteWidget.tools
-            .map((t) => _buildToolButton(t))
-            .toList(),
-      ),
-    );
-  }
+  Widget _buildToolRow(
+    BuildContext context,
+    Color dockSurface,
+    ColorScheme scheme,
+    DabbleThemeExtension ext,
+  ) {
+    return SizedBox(
+      height: 74,
+      child: Center(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: DrawingToolsAndPaletteWidget.tools.map((tool) {
+              final isSelected = widget.selectedTool == tool.name;
+              final activeAccent = _resolveToolAccent(
+                _selectedShadeColor,
+                scheme,
+                dockSurface,
+              );
 
-  Widget _buildToolButton(({String name, String label, String icon}) tool) {
-    final scheme = Theme.of(context).colorScheme;
-    final isSelected = widget.selectedTool == tool.name;
-    final activeAccent = tool.name == 'eraser'
-        ? scheme.primary
-        : _resolveToolAccent(_selectedShadeColor, scheme);
-    final sizeHint = isSelected && tool.name != 'bucket_fill'
-        ? (widget.isDesktop
-            ? 'Double tap to adjust size'
-            : 'Long press to adjust size')
-        : null;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: DabblePressScale(
-        pressedScale: 0.94,
-        child: Semantics(
-          button: true,
-          selected: isSelected,
-          label: '${tool.label} tool',
-          hint: sizeHint,
-          excludeSemantics: true,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () {
-                HapticFeedback.lightImpact();
-                widget.onToolSelected(tool.name);
-                if (tool.name == 'eraser') {
-                  _selectBaseColor(const Color(0xFFFFFFFF));
-                } else if (_selectedBaseColor == const Color(0xFFFFFFFF)) {
-                  _selectBaseColor(const Color(0xFF1E88E5));
-                }
-              },
-              onLongPress: widget.isDesktop
-                  ? null
-                  : () {
-                      if (isSelected && tool.name != 'bucket_fill') {
-                        widget.onWidthAdjustment();
-                      }
-                    },
-              onDoubleTap: widget.isDesktop
-                  ? () {
-                      if (isSelected && tool.name != 'bucket_fill') {
-                        widget.onWidthAdjustment();
-                      }
-                    }
-                  : null,
-              child: AnimatedContainer(
-                duration: DabbleMotion.stateChangeDuration,
-                curve: DabbleMotion.stateChangeCurve,
-                constraints: const BoxConstraints(minWidth: 58, minHeight: 68),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? scheme.primaryContainer.withValues(alpha: 0.72)
-                    : AppColors.controlSurface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isSelected ? scheme.primary : AppColors.dockBorder,
-                  width: isSelected ? 1.8 : 1,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: Center(
-                          child: _ToolIconGlyph(
-                            toolName: tool.name,
-                            isSelected: isSelected,
-                            accentColor: activeAccent,
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Semantics(
+                  button: true,
+                  selected: isSelected,
+                  label: tool.label,
+                  excludeSemantics: true,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        widget.onToolSelected(tool.name);
+                        if (tool.name == 'eraser') {
+                          _selectBaseColor(const Color(0xFFFFFFFF));
+                        } else if (_selectedBaseColor ==
+                            const Color(0xFFFFFFFF)) {
+                          _selectBaseColor(_lastNonEraserColor);
+                        }
+                      },
+                      onLongPress: widget.isDesktop
+                          ? null
+                          : () {
+                              if (isSelected && tool.name != 'bucket_fill') {
+                                widget.onWidthAdjustment();
+                              }
+                            },
+                      onDoubleTap: widget.isDesktop
+                          ? () {
+                              if (isSelected && tool.name != 'bucket_fill') {
+                                widget.onWidthAdjustment();
+                              }
+                            }
+                          : null,
+                      child: AnimatedContainer(
+                        duration: DabbleMotion.stateChangeDuration,
+                        curve: DabbleMotion.stateChangeCurve,
+                        constraints:
+                            const BoxConstraints(minWidth: 58, minHeight: 70),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? scheme.primaryContainer.withValues(alpha: 0.72)
+                              : ext.cardWellSurface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isSelected
+                                ? scheme.primary
+                                : ext.hairlineBorder,
+                            width: isSelected ? 1.8 : 1,
                           ),
                         ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: Center(
+                                child: _ToolIconGlyph(
+                                  toolName: tool.name,
+                                  isSelected: isSelected,
+                                  accentColor: activeAccent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tool.label,
+                              style: TextStyle(
+                                fontFamily: 'Fredoka',
+                                fontSize: 12,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: isSelected
+                                    ? scheme.primary
+                                    : scheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            AnimatedContainer(
+                              duration: DabbleMotion.stateChangeDuration,
+                              curve: DabbleMotion.stateChangeCurve,
+                              width: isSelected ? 18 : 0,
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    tool.label,
-                    style: TextStyle(
-                      fontFamily: 'Fredoka',
-                      fontSize: 12,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color: isSelected
-                          ? scheme.primary
-                          : AppColors.textHighEmphasisLight,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  AnimatedContainer(
-                    duration: DabbleMotion.stateChangeDuration,
-                    curve: DabbleMotion.stateChangeCurve,
-                    width: isSelected ? 18 : 0,
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            }).toList(),
           ),
         ),
       ),
-    ),
     );
   }
 
-  Widget _buildShadesSlot({required bool isEraser}) {
+  Widget _buildShadesSlot({
+    required bool isEraser,
+    required ColorScheme scheme,
+    required DabbleThemeExtension ext,
+  }) {
     final baseName =
         DrawingToolsAndPaletteWidget.colorNameFor(_selectedBaseColor);
 
@@ -410,39 +558,40 @@ class _DrawingToolsAndPaletteWidgetState
       margin: const EdgeInsets.symmetric(horizontal: 12),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: AppColors.controlSurface,
+        color: ext.cardWellSurface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.dockBorder),
+        border: Border.all(color: ext.hairlineBorder),
       ),
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 180),
         child: isEraser
             ? Padding(
                 key: const ValueKey('eraser-bar'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const SizedBox(
+                    SizedBox(
                       width: 18,
                       height: 18,
                       child: _ToolIconGlyph(
                         toolName: 'eraser',
                         isSelected: true,
-                        accentColor: AppColors.primary,
+                        accentColor: scheme.primary,
                         size: 18,
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Flexible(
+                    Flexible(
                       child: Text(
-                        'Pick any color below to resume painting',
+                        'Pick any pigment below to resume painting',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: AppColors.textMediumEmphasisLight,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -477,7 +626,91 @@ class _DrawingToolsAndPaletteWidgetState
     );
   }
 
+  Widget _buildPalettePackChips(ColorScheme scheme, DabbleThemeExtension ext) {
+    final packs = DrawingToolsAndPaletteWidget.curatedPalettes;
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        itemCount: packs.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final pack = packs[index];
+          final active = _activePaletteIndex == index;
+          return Semantics(
+            button: true,
+            selected: active,
+            label: '${pack.name} pigment palette',
+            excludeSemantics: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => _selectPalettePack(index),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Center(
+                    child: AnimatedContainer(
+                      duration: DabbleMotion.stateChangeDuration,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? scheme.primaryContainer
+                            : ext.cardWellSurface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: active ? scheme.primary : ext.hairlineBorder,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ...pack.colors.take(3).map(
+                                (dot) => Container(
+                                  width: 7,
+                                  height: 7,
+                                  margin: const EdgeInsets.only(right: 3),
+                                  decoration: BoxDecoration(
+                                    color: dot,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          const SizedBox(width: 3),
+                          Text(
+                            pack.name,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 11.5,
+                              fontWeight:
+                                  active ? FontWeight.w700 : FontWeight.w500,
+                              color: active
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildPaletteRow() {
+    final activeColors = DrawingToolsAndPaletteWidget
+        .curatedPalettes[_activePaletteIndex]
+        .colors;
     return SizedBox(
       height: 50,
       child: SingleChildScrollView(
@@ -485,12 +718,11 @@ class _DrawingToolsAndPaletteWidgetState
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Row(
-          children: DrawingToolsAndPaletteWidget.baseColors.map((color) {
+          children: activeColors.map((color) {
             final isSelected = _selectedBaseColor == color;
             return _SwatchWell(
               color: color,
-              semanticLabel:
-                  DrawingToolsAndPaletteWidget.colorNameFor(color),
+              semanticLabel: DrawingToolsAndPaletteWidget.colorNameFor(color),
               isSelected: isSelected,
               size: 30,
               selectedSize: 36,
@@ -540,170 +772,178 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final activeAccent = widget.selectedTool == 'eraser'
-        ? scheme.primary
-        : _resolveToolAccent(widget.selectedColor ?? scheme.primary, scheme);
+    final ext = DabbleThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final railSurface =
+        isDark ? AppColors.darkSurfaceContainer : AppColors.dockSurface;
+    final isFill = widget.selectedTool == 'bucket_fill';
     final helpMessage = kIsWeb || widget.isDesktop
-        ? 'Double-tap a brush to adjust its size'
-        : 'Long-press a brush to adjust its size';
+        ? 'Double-tap a selected brush or tap Size to adjust width'
+        : 'Long-press a selected brush or tap Size to adjust width';
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 84, maxWidth: 112),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(10, 6, 4, 10),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: BoxDecoration(
-          color: AppColors.dockSurface,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: AppColors.dockBorder),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.onPrimaryLight.withValues(alpha: 0.08),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
+    return Container(
+      width: 90,
+      margin: const EdgeInsets.fromLTRB(10, 6, 4, 10),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+      decoration: BoxDecoration(
+        color: railSurface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: ext.hairlineBorder),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.black.withValues(alpha: isDark ? 0.28 : 0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          if (!isFill) ...[
+            _BrushSizePill(
+              width: widget.brushWidth,
+              color: widget.selectedTool == 'eraser'
+                  ? AppColors.white
+                  : (widget.selectedColor ?? scheme.primary),
+              isEraser: widget.selectedTool == 'eraser',
+              compact: true,
+              onTap: widget.onWidthAdjustment,
             ),
+            const SizedBox(height: 6),
           ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.max,
-          children: [
-            if (widget.selectedTool != 'bucket_fill')
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: _BrushSizePill(
-                  width: widget.brushWidth,
-                  color: widget.selectedTool == 'eraser'
-                      ? AppColors.white
-                      : (widget.selectedColor ?? AppColors.primary),
-                  isEraser: widget.selectedTool == 'eraser',
-                  compact: true,
-                  onTap: widget.onWidthAdjustment,
+          Tooltip(
+            key: _helpTooltipKey,
+            message: helpMessage,
+            child: IconButton(
+              tooltip: 'Brush size help',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              padding: EdgeInsets.zero,
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _helpTooltipKey.currentState?.ensureTooltipVisible();
+              },
+              icon: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: ext.cardWellSurface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: ext.hairlineBorder),
                 ),
-              )
-            else
-              Tooltip(
-                key: _helpTooltipKey,
-                message: helpMessage,
-                child: IconButton(
-                  tooltip: 'Brush size help',
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  padding: EdgeInsets.zero,
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    _helpTooltipKey.currentState?.ensureTooltipVisible();
-                  },
-                  icon: const Icon(
-                    Icons.help_outline_rounded,
-                    size: 20,
-                    color: AppColors.textMediumEmphasisLight,
-                  ),
+                child: Icon(
+                  Icons.question_mark_rounded,
+                  size: 14,
+                  color: scheme.primary,
                 ),
               ),
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  children: DrawingToolsAndPaletteWidget.tools.map((tool) {
-                    final isSelected = widget.selectedTool == tool.name;
-                    final sizeHint = isSelected && tool.name != 'bucket_fill'
-                        ? (widget.isDesktop
-                            ? 'Double tap to adjust size'
-                            : 'Long press to adjust size')
-                        : null;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Semantics(
-                        button: true,
-                        selected: isSelected,
-                        label: '${tool.label} tool',
-                        hint: sizeHint,
-                        excludeSemantics: true,
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {
-                              HapticFeedback.lightImpact();
+            ),
+          ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                children: DrawingToolsAndPaletteWidget.tools.map((tool) {
+                  final isSelected = widget.selectedTool == tool.name;
+                  final activeAccent = _resolveToolAccent(
+                    widget.selectedColor ?? scheme.primary,
+                    scheme,
+                    railSurface,
+                  );
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Semantics(
+                      button: true,
+                      selected: isSelected,
+                      label: tool.label,
+                      excludeSemantics: true,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            if (!isSelected) {
                               widget.onToolSelected(tool.name);
-                            },
-                            onLongPress: widget.isDesktop
-                                ? null
-                                : () {
-                                    if (isSelected &&
-                                        tool.name != 'bucket_fill') {
-                                      widget.onWidthAdjustment();
-                                    }
-                                  },
-                            onDoubleTap: widget.isDesktop
-                                ? () {
-                                    if (isSelected &&
-                                        tool.name != 'bucket_fill') {
-                                      widget.onWidthAdjustment();
-                                    }
+                            }
+                          },
+                          onLongPress: widget.isDesktop
+                              ? null
+                              : () {
+                                  if (isSelected &&
+                                      tool.name != 'bucket_fill') {
+                                    widget.onWidthAdjustment();
                                   }
-                                : null,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              constraints: const BoxConstraints(
-                                minWidth: 68,
-                                minHeight: 54,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
+                                },
+                          onDoubleTap: widget.isDesktop
+                              ? () {
+                                  if (isSelected &&
+                                      tool.name != 'bucket_fill') {
+                                    widget.onWidthAdjustment();
+                                  }
+                                }
+                              : null,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            constraints: const BoxConstraints(
+                              minWidth: 68,
+                              minHeight: 54,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? scheme.primaryContainer
+                                      .withValues(alpha: 0.72)
+                                  : ext.cardWellSurface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
                                 color: isSelected
-                                    ? scheme.primaryContainer
-                                        .withValues(alpha: 0.72)
-                                    : AppColors.controlSurface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: isSelected
+                                    ? scheme.primary
+                                    : ext.hairlineBorder,
+                                width: isSelected ? 1.8 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                _ToolIconGlyph(
+                                  toolName: tool.name,
+                                  isSelected: isSelected,
+                                  accentColor: tool.name == 'eraser'
                                       ? scheme.primary
-                                      : AppColors.dockBorder,
-                                  width: isSelected ? 1.8 : 1,
+                                      : activeAccent,
+                                  size: 22,
                                 ),
-                              ),
-                              child: Column(
-                                children: [
-                                  _ToolIconGlyph(
-                                    toolName: tool.name,
-                                    isSelected: isSelected,
-                                    accentColor: tool.name == 'eraser'
-                                        ? AppColors.primary
-                                        : activeAccent,
-                                    size: 22,
+                                const SizedBox(height: 3),
+                                Text(
+                                  tool.label,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Fredoka',
+                                    fontSize: 11,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? scheme.primary
+                                        : scheme.onSurface,
                                   ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    tool.label,
-                                    textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontFamily: 'Fredoka',
-                                        fontSize: 11,
-                                        fontWeight: isSelected
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
-                                        color: isSelected
-                                            ? scheme.primary
-                                            : AppColors.textHighEmphasisLight,
-                                      ),
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    );
-                  }).toList(),
-                ),
+                    ),
+                  );
+                }).toList(),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -729,6 +969,7 @@ class LandscapeColorRail extends StatefulWidget {
 }
 
 class _LandscapeColorRailState extends State<LandscapeColorRail> {
+  int _activePaletteIndex = 0;
   late Color _selectedBaseColor;
   late Color _selectedShadeColor;
   late List<Color> _shades;
@@ -755,20 +996,28 @@ class _LandscapeColorRailState extends State<LandscapeColorRail> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ext = DabbleThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final railSurface =
+        isDark ? AppColors.darkSurfaceContainer : AppColors.dockSurface;
     final shades = _shades;
     final baseName =
         DrawingToolsAndPaletteWidget.colorNameFor(_selectedBaseColor);
+    final activeColors = DrawingToolsAndPaletteWidget
+        .curatedPalettes[_activePaletteIndex]
+        .colors;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(4, 6, 10, 10),
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
       decoration: BoxDecoration(
-        color: AppColors.dockSurface,
+        color: railSurface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.dockBorder),
+        border: Border.all(color: ext.hairlineBorder),
         boxShadow: [
           BoxShadow(
-            color: AppColors.onPrimaryLight.withValues(alpha: 0.08),
+            color: AppColors.black.withValues(alpha: isDark ? 0.28 : 0.06),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -783,9 +1032,9 @@ class _LandscapeColorRailState extends State<LandscapeColorRail> {
               margin: const EdgeInsets.only(right: 6),
               padding: const EdgeInsets.symmetric(vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.controlSurface,
+                color: ext.cardWellSurface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.dockBorder),
+                border: Border.all(color: ext.hairlineBorder),
               ),
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
@@ -812,36 +1061,62 @@ class _LandscapeColorRailState extends State<LandscapeColorRail> {
             ),
           SizedBox(
             width: 50,
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                children: DrawingToolsAndPaletteWidget.baseColors.map((color) {
-                  final isSelected = _selectedBaseColor == color;
-                  return _SwatchWell(
-                    color: color,
-                    semanticLabel:
-                        DrawingToolsAndPaletteWidget.colorNameFor(color),
-                    isSelected: isSelected,
-                    size: 28,
-                    selectedSize: 34,
-                    tapSize: 48,
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      setState(() {
-                        _selectedBaseColor = color;
-                        _selectedShadeColor = color;
-                        _shades =
-                            DrawingToolsAndPaletteWidget.generateShades(color);
-                      });
-                      widget.onColorSelected(color);
-                      if (widget.selectedTool == 'eraser' &&
-                          color != const Color(0xFFFFFFFF)) {
-                        widget.onToolSelected('brush');
-                      }
-                    },
-                  );
-                }).toList(),
-              ),
+            child: Column(
+              children: [
+                IconButton(
+                  tooltip: 'Switch pigment palette',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _activePaletteIndex = (_activePaletteIndex + 1) %
+                          DrawingToolsAndPaletteWidget.curatedPalettes.length;
+                    });
+                  },
+                  icon: Icon(
+                    Icons.palette_outlined,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
+                      children: activeColors.map((color) {
+                        final isSelected = _selectedBaseColor == color;
+                        return _SwatchWell(
+                          color: color,
+                          semanticLabel:
+                              DrawingToolsAndPaletteWidget.colorNameFor(color),
+                          isSelected: isSelected,
+                          size: 28,
+                          selectedSize: 34,
+                          tapSize: 48,
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            setState(() {
+                              _selectedBaseColor = color;
+                              _selectedShadeColor = color;
+                              _shades = DrawingToolsAndPaletteWidget
+                                  .generateShades(color);
+                            });
+                            widget.onColorSelected(color);
+                            if (widget.selectedTool == 'eraser' &&
+                                color != const Color(0xFFFFFFFF)) {
+                              widget.onToolSelected('brush');
+                            }
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -858,10 +1133,14 @@ double _contrastRatio(Color a, Color b) {
   return (bright + 0.05) / (dark + 0.05);
 }
 
-Color _resolveToolAccent(Color brushColor, ColorScheme scheme) {
+Color _resolveToolAccent(
+  Color brushColor,
+  ColorScheme scheme,
+  Color dockSurface,
+) {
   final selectedBg = Color.alphaBlend(
     scheme.primaryContainer.withValues(alpha: 0.72),
-    AppColors.dockSurface,
+    dockSurface,
   );
   if (_contrastRatio(brushColor, selectedBg) < 3.0) {
     return scheme.primary;
@@ -882,8 +1161,9 @@ class _ColorWellPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Semantics(
-      label: isEraser ? 'Active tool: Eraser' : 'Selected color: $colorLabel',
+      label: isEraser ? 'Active tool: Eraser' : 'Selected pigment: $colorLabel',
       excludeSemantics: true,
       child: Container(
         width: 24,
@@ -893,7 +1173,7 @@ class _ColorWellPreview extends StatelessWidget {
           color: color,
           border: Border.all(
             color: isEraser || color.computeLuminance() > 0.8
-                ? AppColors.controlBorderStrong
+                ? scheme.outline
                 : AppColors.white,
             width: 2,
           ),
@@ -934,6 +1214,8 @@ class _BrushSizePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ext = DabbleThemeExtension.of(context);
     final displayWidth = (width ?? 16).round();
     final dotSize = ((width ?? 16) / 3.5).clamp(6.0, 14.0);
 
@@ -958,9 +1240,9 @@ class _BrushSizePill extends StatelessWidget {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.controlSurface,
+                  color: ext.cardWellSurface,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.controlBorderStrong),
+                  border: Border.all(color: ext.hairlineBorder),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -973,7 +1255,7 @@ class _BrushSizePill extends StatelessWidget {
                         color: isEraser ? AppColors.white : color,
                         border: isEraser || color.computeLuminance() > 0.85
                             ? Border.all(
-                                color: AppColors.neutralGray,
+                                color: scheme.outline,
                                 width: 1,
                               )
                             : null,
@@ -982,12 +1264,12 @@ class _BrushSizePill extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       compact ? '$displayWidth' : '$displayWidth px',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: AppColors.textHighEmphasisLight,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: scheme.onSurface,
                       ),
                     ),
                   ],
@@ -1022,9 +1304,9 @@ class _SwatchWell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ringColor = color.computeLuminance() > 0.72
-        ? AppColors.primary
-        : color;
+    final scheme = Theme.of(context).colorScheme;
+    final ringColor =
+        color.computeLuminance() > 0.72 ? scheme.primary : color;
     final checkColor = color.computeLuminance() > 0.45
         ? AppColors.textHighEmphasisLight
         : AppColors.white;
@@ -1096,21 +1378,17 @@ class _ToolIconGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isSelected
-        ? accentColor
-        : AppColors.textHighEmphasisLight.withValues(alpha: 0.85);
+    final scheme = Theme.of(context).colorScheme;
+    final color =
+        isSelected ? accentColor : scheme.onSurface.withValues(alpha: 0.85);
 
     if (toolName == 'eraser') {
-      final scheme = Theme.of(context).colorScheme;
       return CustomPaint(
         size: Size.square(size),
         painter: _EraserGlyphPainter(
-          strokeColor: isSelected
-              ? scheme.primary
-              : AppColors.textHighEmphasisLight,
-          accentFill: isSelected
-              ? scheme.primaryContainer
-              : AppColors.borderSide,
+          strokeColor: isSelected ? scheme.primary : scheme.onSurface,
+          accentFill:
+              isSelected ? scheme.primaryContainer : scheme.outlineVariant,
         ),
       );
     }

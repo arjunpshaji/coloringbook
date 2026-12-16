@@ -8,6 +8,7 @@ import 'package:coloring_book_app/core/config/app_config.dart';
 import 'package:coloring_book_app/core/config/network_guard.dart';
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
+import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -99,7 +100,7 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
   final Map<String, Color> _baseColors = {};
   final Map<String, Color> _initialSavedFills = {};
 
-  Color _brushColor = const Color(0xFF1E88E5);
+  Color _brushColor = const Color(0xFF2D6373);
   double _brushWidth = 16.0;
   String _selectedTool = 'bucket_fill';
   bool _panMode = false;
@@ -1628,6 +1629,8 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
           final paperColor = ref.watch(
             studioPreferencesProvider.select((s) => s.paperGrain.paperColor),
           );
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final ext = DabbleThemeExtension.of(context);
 
           return PopScope(
             canPop: !_isSavingArtwork && !_canSaveArtwork,
@@ -1640,11 +1643,13 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
             },
             child: Container(
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [AppColors.canvasDeskTop, paperColor],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
+                gradient: isDark
+                    ? ext.screenGradient
+                    : LinearGradient(
+                        colors: [AppColors.canvasDeskTop, paperColor],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
               ),
             child: OrientationBuilder(
               builder: (context, orientation) {
@@ -1654,10 +1659,16 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                   backgroundColor: Colors.transparent,
                   body: Stack(
                     children: [
-                      const Positioned.fill(
+                      Positioned.fill(
                         child: IgnorePointer(
                           child: CustomPaint(
-                            painter: _StudioDotGridPainter(),
+                            painter: _StudioDotGridPainter(
+                              dotColor: isDark
+                                  ? AppColors.darkOutlineVariant
+                                      .withValues(alpha: 0.55)
+                                  : AppColors.canvasDeskGrid
+                                      .withValues(alpha: 0.65),
+                            ),
                           ),
                         ),
                       ),
@@ -1817,6 +1828,11 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
   }
 
   Widget _buildHeader({required bool isTablet}) {
+    final scheme = Theme.of(context).colorScheme;
+    final ext = DabbleThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surfaceColor =
+        isDark ? AppColors.darkSurfaceContainer : AppColors.dockSurface;
     final double iconSize = isTablet ? 24.0 : 21.0;
     final bool saveDisabled = _isSavingArtwork || !_canSaveArtwork;
     final currentScale = _transformationController.value.getMaxScaleOnAxis();
@@ -1846,7 +1862,7 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                     },
               icon: Icon(
                 Icons.arrow_back_ios_new_rounded,
-                color: AppColors.textHighEmphasisLight,
+                color: scheme.onSurface,
                 size: iconSize - 2,
               ),
             ),
@@ -1856,12 +1872,13 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
             child: Center(
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppColors.dockSurface,
+                  color: surfaceColor,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: AppColors.dockBorder),
+                  border: Border.all(color: ext.hairlineBorder),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.onPrimaryLight.withValues(alpha: 0.06),
+                      color: AppColors.black
+                          .withValues(alpha: isDark ? 0.28 : 0.06),
                       blurRadius: 12,
                       offset: const Offset(0, 3),
                     ),
@@ -1882,7 +1899,7 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                           padding: EdgeInsets.zero,
                           style: IconButton.styleFrom(
                             backgroundColor: _panMode
-                                ? Theme.of(context).colorScheme.primaryContainer
+                                ? scheme.primaryContainer
                                 : Colors.transparent,
                           ),
                           onPressed: () {
@@ -1895,8 +1912,8 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                                 : Icons.pan_tool_outlined,
                             size: iconSize - 1,
                             color: _panMode
-                                ? Theme.of(context).colorScheme.primary
-                                : AppColors.textGrey,
+                                ? scheme.onPrimaryContainer
+                                : scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -1910,8 +1927,8 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                           Icons.zoom_out_rounded,
                           size: iconSize,
                           color: currentScale <= 1.0
-                              ? AppColors.neutralGray.withValues(alpha: 0.35)
-                              : AppColors.textHighEmphasisLight,
+                              ? scheme.onSurfaceVariant.withValues(alpha: 0.35)
+                              : scheme.onSurface,
                         ),
                       ),
                       if (currentScale > 1.01)
@@ -1940,9 +1957,7 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                                         fontFamily: 'Fredoka',
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary,
+                                        color: scheme.primary,
                                       ),
                                     ),
                                   ),
@@ -1956,11 +1971,11 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           child: Text(
                             '$zoomPercent%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'Fredoka',
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.textMediumEmphasisLight,
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -1974,15 +1989,15 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                           Icons.zoom_in_rounded,
                           size: iconSize,
                           color: currentScale >= _kMaxZoom
-                              ? AppColors.neutralGray.withValues(alpha: 0.35)
-                              : AppColors.textHighEmphasisLight,
+                              ? scheme.onSurfaceVariant.withValues(alpha: 0.35)
+                              : scheme.onSurface,
                         ),
                       ),
                       Container(
                         width: 1,
                         height: 20,
                         margin: const EdgeInsets.symmetric(horizontal: 2),
-                        color: AppColors.dockBorder,
+                        color: ext.hairlineBorder,
                       ),
                       IconButton(
                         tooltip: 'Undo',
@@ -1999,8 +2014,8 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                           Icons.undo_rounded,
                           size: iconSize,
                           color: _undoStack.isNotEmpty
-                              ? AppColors.textHighEmphasisLight
-                              : AppColors.neutralGray.withValues(alpha: 0.35),
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant.withValues(alpha: 0.35),
                         ),
                       ),
                       IconButton(
@@ -2018,8 +2033,8 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                           Icons.redo_rounded,
                           size: iconSize,
                           color: _redoStack.isNotEmpty
-                              ? AppColors.textHighEmphasisLight
-                              : AppColors.neutralGray.withValues(alpha: 0.35),
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant.withValues(alpha: 0.35),
                         ),
                       ),
                       IconButton(
@@ -2035,7 +2050,7 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                         icon: Icon(
                           Icons.restart_alt_rounded,
                           size: iconSize,
-                          color: AppColors.textGrey,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -2047,20 +2062,16 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
           const SizedBox(width: 8),
           Container(
             decoration: BoxDecoration(
-              color: saveDisabled
-                  ? AppColors.dockSurface
-                  : Theme.of(context).colorScheme.primary,
+              color: saveDisabled ? surfaceColor : scheme.primary,
               shape: BoxShape.circle,
               border: Border.all(
-                color: saveDisabled
-                    ? AppColors.dockBorder
-                    : Theme.of(context).colorScheme.primary,
+                color: saveDisabled ? ext.hairlineBorder : scheme.primary,
               ),
               boxShadow: [
                 BoxShadow(
                   color: (saveDisabled
-                          ? Theme.of(context).colorScheme.onPrimaryContainer
-                          : Theme.of(context).colorScheme.primary)
+                          ? scheme.onPrimaryContainer
+                          : scheme.primary)
                       .withValues(alpha: saveDisabled ? 0.06 : 0.28),
                   blurRadius: 12,
                   offset: const Offset(0, 3),
@@ -2078,15 +2089,15 @@ class _SvgPaintScreenState extends ConsumerState<SvgPaintScreen> {
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.2,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: scheme.primary,
                       ),
                     )
                   : Icon(
                       Icons.save_alt_rounded,
                       size: iconSize,
                       color: saveDisabled
-                          ? AppColors.neutralGray.withValues(alpha: 0.4)
-                          : Theme.of(context).colorScheme.onPrimary,
+                          ? scheme.onSurfaceVariant.withValues(alpha: 0.4)
+                          : scheme.onPrimary,
                     ),
             ),
           ),
@@ -2531,14 +2542,16 @@ class _StudioIconSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ext = DabbleThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.dockSurface,
+        color: isDark ? AppColors.darkSurfaceContainer : AppColors.dockSurface,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.dockBorder),
+        border: Border.all(color: ext.hairlineBorder),
         boxShadow: [
           BoxShadow(
-            color: AppColors.onPrimaryLight.withValues(alpha: 0.06),
+            color: AppColors.black.withValues(alpha: isDark ? 0.28 : 0.06),
             blurRadius: 12,
             offset: const Offset(0, 3),
           ),
@@ -2550,13 +2563,17 @@ class _StudioIconSurface extends StatelessWidget {
 }
 
 class _StudioDotGridPainter extends CustomPainter {
-  const _StudioDotGridPainter();
+  final Color dotColor;
+
+  const _StudioDotGridPainter({
+    required this.dotColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     const double spacing = 22.0;
     final paint = Paint()
-      ..color = AppColors.canvasDeskGrid.withValues(alpha: 0.65)
+      ..color = dotColor
       ..style = PaintingStyle.fill;
 
     for (double y = spacing / 2; y < size.height; y += spacing) {
@@ -2567,7 +2584,8 @@ class _StudioDotGridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StudioDotGridPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _StudioDotGridPainter oldDelegate) =>
+      oldDelegate.dotColor != dotColor;
 }
 
 class _SavingArtworkOverlay extends StatefulWidget {

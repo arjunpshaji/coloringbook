@@ -188,6 +188,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(selectedTool, 'pencil');
       expect(selectedColor, const Color(0xFF1E88E5));
+
+      // Switch curated pigment pack and verify swatch updates cleanly.
+      expect(find.text('Studio Mix'), findsOneWidget);
+      await tester.tap(find.text('Botanical'));
+      await tester.pumpAndSettle();
+      expect(
+        selectedColor,
+        DrawingToolsAndPaletteWidget.curatedPalettes[1].colors.first,
+      );
+    });
+
+    testWidgets('canvas dock meets WCAG & tap guidelines in Nordic Slate dark mode',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.themeFor(
+              StudioColorTheme.nordicSlate,
+              Brightness.dark,
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: DrawingToolsAndPaletteWidget(
+                  selectedTool: 'brush',
+                  selectedColor:
+                      DrawingToolsAndPaletteWidget.baseColors.first,
+                  onToolSelected: (_) {},
+                  onColorSelected: (_) {},
+                  onWidthAdjustment: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      } finally {
+        handle.dispose();
+      }
     });
   });
 
@@ -762,7 +805,7 @@ void main() {
       expect(reloadedState.hasCompletedOnboarding, isTrue);
 
       // Legacy theme IDs remain backwards compatible.
-      expect(StudioColorTheme.fromId('indigo_ink'), StudioColorTheme.graphiteInk);
+      expect(StudioColorTheme.fromId('indigo_ink'), StudioColorTheme.nordicSlate);
       expect(
         StudioColorTheme.fromId('terracotta_sun'),
         StudioColorTheme.ochreUmber,
@@ -813,8 +856,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(container.read(studioPreferencesProvider).darkMode, isTrue);
 
-        await tester.ensureVisible(find.text('Studio Jade'));
-        await tester.tap(find.text('Studio Jade'));
+        await tester.ensureVisible(find.text('Zen Sage'));
+        await tester.tap(find.text('Zen Sage'));
         await tester.pumpAndSettle();
         expect(
           container.read(studioPreferencesProvider).colorTheme,
