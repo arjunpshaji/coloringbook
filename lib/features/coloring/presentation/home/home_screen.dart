@@ -1,5 +1,6 @@
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
+import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -133,13 +134,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ext = DabbleThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardSurface =
         isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
-    final wellSurface =
-        isDark ? AppColors.darkSurfaceContainerLow : AppColors.cardLight;
-    final hairline =
-        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+    final wellSurface = ext.cardWellSurface;
+    final hairline = ext.hairlineBorder;
 
     final latestArtwork = _artworks.isNotEmpty ? _artworks.first : null;
     final starterTemplate = _templates.isNotEmpty ? _templates.first : null;
@@ -149,10 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final quickStarts = _templates.take(3).toList(growable: false);
 
     return Container(
-      decoration: BoxDecoration(
-        gradient:
-            isDark ? AppColors.darkScreenGradient : AppColors.screenGradient,
-      ),
+      decoration: BoxDecoration(gradient: ext.screenGradient),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(

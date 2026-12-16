@@ -1395,24 +1395,25 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   // ---- Modals & Dialogs ----
 
   Future<bool> _showExitDialog() async {
+    final scheme = Theme.of(context).colorScheme;
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.white,
+        backgroundColor: scheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
+        title: Text(
           'Save Your Work?',
           style: TextStyle(
             fontFamily: 'Fredoka',
             fontWeight: FontWeight.w600,
-            color: AppColors.textHighEmphasisLight,
+            color: scheme.onSurface,
           ),
         ),
-        content: const Text(
+        content: Text(
           'You have unsaved colors on your canvas. Would you like to save before leaving?',
           style: TextStyle(
             fontFamily: 'Inter',
-            color: AppColors.textGrey,
+            color: scheme.onSurfaceVariant,
           ),
         ),
         actions: [
@@ -1421,11 +1422,11 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
               HapticFeedback.lightImpact();
               Navigator.pop(ctx, true);
             },
-            child: const Text(
+            child: Text(
               "Don't Save",
               style: TextStyle(
                 fontFamily: 'Fredoka',
-                color: AppColors.textHighEmphasisLight,
+                color: scheme.onSurface,
               ),
             ),
           ),
@@ -1436,13 +1437,13 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
               await _saveArtwork(popAfterSave: true);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
             ),
             child: const Text(
               'Save & Exit',
               style: TextStyle(
                 fontFamily: 'Fredoka',
-                color: AppColors.white,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1454,27 +1455,28 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
   }
 
   Future<bool> _showResetWarningDialog() async {
+    final scheme = Theme.of(context).colorScheme;
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.white,
+        backgroundColor: scheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-        title: const Text(
+        title: Text(
           'Reset Artwork?',
           style: TextStyle(
             fontFamily: 'Fredoka',
             fontSize: 22,
             fontWeight: FontWeight.w500,
-            color: AppColors.primary,
+            color: scheme.primary,
           ),
         ),
-        content: const Text(
+        content: Text(
           'This will clear all colors and brush strokes on this page.',
           style: TextStyle(
             fontFamily: 'Inter',
             fontSize: 15,
-            color: AppColors.textHighEmphasisLight,
+            color: scheme.onSurface,
           ),
         ),
         actions: [
@@ -1490,7 +1492,10 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
               HapticFeedback.lightImpact();
               Navigator.pop(ctx, true);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+            ),
             child: const Text('Reset'),
           ),
         ],
@@ -1871,7 +1876,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                           padding: EdgeInsets.zero,
                           style: IconButton.styleFrom(
                             backgroundColor: _panMode
-                                ? AppColors.primaryLight
+                                ? Theme.of(context).colorScheme.primaryContainer
                                 : Colors.transparent,
                           ),
                           onPressed: () {
@@ -1884,7 +1889,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                                 : Icons.pan_tool_outlined,
                             size: iconSize - 1,
                             color: _panMode
-                                ? AppColors.primary
+                                ? Theme.of(context).colorScheme.primary
                                 : AppColors.textGrey,
                           ),
                         ),
@@ -1925,11 +1930,13 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                                     ),
                                     child: Text(
                                       '$zoomPercent%',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'Fredoka',
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.primary,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
                                       ),
                                     ),
                                   ),
@@ -2036,16 +2043,18 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
             decoration: BoxDecoration(
               color: saveDisabled
                   ? AppColors.dockSurface
-                  : AppColors.primary,
+                  : Theme.of(context).colorScheme.primary,
               shape: BoxShape.circle,
               border: Border.all(
-                color: saveDisabled ? AppColors.dockBorder : AppColors.primary,
+                color: saveDisabled
+                    ? AppColors.dockBorder
+                    : Theme.of(context).colorScheme.primary,
               ),
               boxShadow: [
                 BoxShadow(
                   color: (saveDisabled
-                          ? AppColors.onPrimaryLight
-                          : AppColors.primary)
+                          ? Theme.of(context).colorScheme.onPrimaryContainer
+                          : Theme.of(context).colorScheme.primary)
                       .withValues(alpha: saveDisabled ? 0.06 : 0.28),
                   blurRadius: 12,
                   offset: const Offset(0, 3),
@@ -2058,12 +2067,12 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
               padding: EdgeInsets.zero,
               onPressed: saveDisabled ? null : () => _saveArtwork(),
               icon: _isSavingArtwork
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.2,
-                        color: AppColors.primary,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     )
                   : Icon(
@@ -2071,7 +2080,7 @@ class _SvgPaintScreenState extends State<SvgPaintScreen> {
                       size: iconSize,
                       color: saveDisabled
                           ? AppColors.neutralGray.withValues(alpha: 0.4)
-                          : AppColors.white,
+                          : Theme.of(context).colorScheme.onPrimary,
                     ),
             ),
           ),

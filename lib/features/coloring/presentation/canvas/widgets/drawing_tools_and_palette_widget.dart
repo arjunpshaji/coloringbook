@@ -285,10 +285,11 @@ class _DrawingToolsAndPaletteWidgetState
   }
 
   Widget _buildToolButton(({String name, String label, String icon}) tool) {
+    final scheme = Theme.of(context).colorScheme;
     final isSelected = widget.selectedTool == tool.name;
     final activeAccent = tool.name == 'eraser'
-        ? AppColors.primary
-        : _resolveToolAccent(_selectedShadeColor);
+        ? scheme.primary
+        : _resolveToolAccent(_selectedShadeColor, scheme);
     final sizeHint = isSelected && tool.name != 'bucket_fill'
         ? (widget.isDesktop
             ? 'Double tap to adjust size'
@@ -339,11 +340,11 @@ class _DrawingToolsAndPaletteWidgetState
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? AppColors.primaryLight.withValues(alpha: 0.72)
+                    ? scheme.primaryContainer.withValues(alpha: 0.72)
                     : AppColors.controlSurface,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: isSelected ? AppColors.primary : AppColors.dockBorder,
+                  color: isSelected ? scheme.primary : AppColors.dockBorder,
                   width: isSelected ? 1.8 : 1,
                 ),
               ),
@@ -375,7 +376,7 @@ class _DrawingToolsAndPaletteWidgetState
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
                       color: isSelected
-                          ? AppColors.primary
+                          ? scheme.primary
                           : AppColors.textHighEmphasisLight,
                     ),
                   ),
@@ -386,7 +387,7 @@ class _DrawingToolsAndPaletteWidgetState
                     width: isSelected ? 18 : 0,
                     height: 3,
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: scheme.primary,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -538,9 +539,10 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final activeAccent = widget.selectedTool == 'eraser'
-        ? AppColors.primary
-        : _resolveToolAccent(widget.selectedColor ?? AppColors.primary);
+        ? scheme.primary
+        : _resolveToolAccent(widget.selectedColor ?? scheme.primary, scheme);
     final helpMessage = kIsWeb || widget.isDesktop
         ? 'Double-tap a brush to adjust its size'
         : 'Long-press a brush to adjust its size';
@@ -653,13 +655,13 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
                               ),
                               decoration: BoxDecoration(
                                 color: isSelected
-                                    ? AppColors.primaryLight
+                                    ? scheme.primaryContainer
                                         .withValues(alpha: 0.72)
                                     : AppColors.controlSurface,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: isSelected
-                                      ? AppColors.primary
+                                      ? scheme.primary
                                       : AppColors.dockBorder,
                                   width: isSelected ? 1.8 : 1,
                                 ),
@@ -678,16 +680,16 @@ class _LandscapeToolRailState extends State<LandscapeToolRail> {
                                   Text(
                                     tool.label,
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontFamily: 'Fredoka',
-                                      fontSize: 11,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                      color: isSelected
-                                          ? AppColors.primary
-                                          : AppColors.textHighEmphasisLight,
-                                    ),
+                                      style: TextStyle(
+                                        fontFamily: 'Fredoka',
+                                        fontSize: 11,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: isSelected
+                                            ? scheme.primary
+                                            : AppColors.textHighEmphasisLight,
+                                      ),
                                   ),
                                 ],
                               ),
@@ -856,11 +858,13 @@ double _contrastRatio(Color a, Color b) {
   return (bright + 0.05) / (dark + 0.05);
 }
 
-Color _resolveToolAccent(Color brushColor) {
-  // Effective light background of the selected tool chip (#FFF0F5).
-  const selectedBg = Color(0xFFFFF0F5);
+Color _resolveToolAccent(Color brushColor, ColorScheme scheme) {
+  final selectedBg = Color.alphaBlend(
+    scheme.primaryContainer.withValues(alpha: 0.72),
+    AppColors.dockSurface,
+  );
   if (_contrastRatio(brushColor, selectedBg) < 3.0) {
-    return AppColors.primary;
+    return scheme.primary;
   }
   return brushColor;
 }
@@ -1097,14 +1101,15 @@ class _ToolIconGlyph extends StatelessWidget {
         : AppColors.textHighEmphasisLight.withValues(alpha: 0.85);
 
     if (toolName == 'eraser') {
+      final scheme = Theme.of(context).colorScheme;
       return CustomPaint(
         size: Size.square(size),
         painter: _EraserGlyphPainter(
           strokeColor: isSelected
-              ? AppColors.primary
+              ? scheme.primary
               : AppColors.textHighEmphasisLight,
           accentFill: isSelected
-              ? AppColors.primaryLight
+              ? scheme.primaryContainer
               : AppColors.borderSide,
         ),
       );

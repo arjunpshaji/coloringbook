@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
+import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
@@ -165,7 +166,7 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ext = DabbleThemeExtension.of(context);
 
     return ResponsiveBuilder(
       builder: (context, sizing) {
@@ -176,11 +177,7 @@ class _ColoredImagesScreenState extends State<ColoredImagesScreen> {
         };
 
         return Container(
-          decoration: BoxDecoration(
-            gradient: isDark
-                ? AppColors.darkScreenGradient
-                : AppColors.screenGradient,
-          ),
+          decoration: BoxDecoration(gradient: ext.screenGradient),
           child: Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(

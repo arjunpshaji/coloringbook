@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
+import 'package:coloring_book_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
 import 'package:coloring_book_app/features/coloring/presentation/creations/colored_images_screen.dart';
@@ -19,6 +20,7 @@ class MainShellScreen extends StatefulWidget {
   final GalleryExportService exportService;
   final ShareService shareService;
   final StudioPreferences studioPreferences;
+  final AuthRepository? authRepository;
 
   const MainShellScreen({
     super.key,
@@ -27,6 +29,7 @@ class MainShellScreen extends StatefulWidget {
     required this.exportService,
     required this.shareService,
     required this.studioPreferences,
+    this.authRepository,
   });
 
   @override
@@ -145,6 +148,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         studioPreferences: widget.studioPreferences,
         templateRepository: widget.templateRepository,
         storageRepository: widget.storageRepository,
+        authRepository: widget.authRepository,
         embeddedInShell: true,
         refreshTrigger: _libraryVersion,
       ),
@@ -331,13 +335,13 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
     final pillColors = isDark
         ? [
             AppColors.darkSurfaceContainerHigh.withValues(alpha: 0.94),
-            AppColors.darkPrimaryContainer.withValues(alpha: 0.65),
+            scheme.primaryContainer.withValues(alpha: 0.72),
             AppColors.darkSurfaceContainerHigh.withValues(alpha: 0.72),
           ]
-        : const [
-            Color(0xEBFFFFFF),
-            Color(0xB8F7E8ED),
-            Color(0x94FFFFFF),
+        : [
+            const Color(0xEBFFFFFF),
+            scheme.primaryContainer.withValues(alpha: 0.72),
+            const Color(0x94FFFFFF),
           ];
 
     return Padding(
@@ -435,7 +439,7 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
                                         ),
                                         boxShadow: [
                                           BoxShadow(
-                                            color: AppColors.primary
+                                            color: scheme.primary
                                                 .withValues(alpha: 0.16),
                                             blurRadius: 12,
                                             spreadRadius: -2,

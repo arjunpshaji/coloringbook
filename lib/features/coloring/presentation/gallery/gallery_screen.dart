@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
+import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_tag.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
@@ -177,9 +178,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ext = DabbleThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hairline =
-        isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant;
+    final hairline = ext.hairlineBorder;
 
     return ResponsiveBuilder(
       builder: (context, sizing) {
@@ -210,11 +211,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
             .toList(growable: false);
 
         return Container(
-          decoration: BoxDecoration(
-            gradient: isDark
-                ? AppColors.darkScreenGradient
-                : AppColors.screenGradient,
-          ),
+          decoration: BoxDecoration(gradient: ext.screenGradient),
           child: Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
