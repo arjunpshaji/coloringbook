@@ -1,102 +1,133 @@
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Curated accent palettes paired with Warm Rag (light) and Studio Charcoal (dark)
-/// surfaces in Dabble.
+/// Curated editorial color palettes inspired by top mindful art-studio apps
+/// (Lake, Pigment, Zen Color), paired cleanly with Warm Linen & Zen Charcoal.
 enum StudioColorTheme {
   mulberryPress(
     id: 'mulberry_press',
     label: 'Mulberry Press',
-    lightPrimary: Color(0xFF9E1946),
-    lightPrimaryContainer: Color(0xFFFFE4EE),
-    lightOnPrimaryContainer: Color(0xFF670024),
-    lightSecondary: Color(0xFF0F766E),
-    lightSecondaryContainer: Color(0xFFCCFBF1),
-    lightOnSecondaryContainer: Color(0xFF115E59),
-    lightTintTop: Color(0xFFFDF8FA),
-    darkPrimary: Color(0xFFFFB2BD),
-    darkOnPrimary: Color(0xFF670024),
-    darkPrimaryContainer: Color(0xFF881337),
-    darkOnPrimaryContainer: Color(0xFFFFE4EE),
-    darkSecondary: Color(0xFF6BD8CB),
-    darkSecondaryContainer: Color(0xFF29A195),
-    darkOnSecondaryContainer: Color(0xFF001D1A),
+    subtitle: 'Venetian rose & celadon',
+    lightPrimary: Color(0xFF962247),
+    lightPrimaryContainer: Color(0xFFFAE8EE),
+    lightOnPrimaryContainer: Color(0xFF620F2B),
+    lightSecondary: Color(0xFF2E6B62),
+    lightSecondaryContainer: Color(0xFFE1EFEA),
+    lightOnSecondaryContainer: Color(0xFF14423C),
+    lightTintTop: Color(0xFFFCFAF8),
+    darkPrimary: Color(0xFFE8A0B4),
+    darkOnPrimary: Color(0xFF4E0A22),
+    darkPrimaryContainer: Color(0xFF581A2E),
+    darkOnPrimaryContainer: Color(0xFFFAE8EE),
+    darkSecondary: Color(0xFF8EC5BA),
+    darkOnSecondary: Color(0xFF0A332D),
+    darkSecondaryContainer: Color(0xFF1F4B45),
+    darkOnSecondaryContainer: Color(0xFFE1EFEA),
   ),
   studioJade(
     id: 'studio_jade',
-    label: 'Studio Jade',
-    lightPrimary: Color(0xFF0F766E),
-    lightPrimaryContainer: Color(0xFFCCFBF1),
-    lightOnPrimaryContainer: Color(0xFF115E59),
-    lightSecondary: Color(0xFF9E1946),
-    lightSecondaryContainer: Color(0xFFFFE4EE),
-    lightOnSecondaryContainer: Color(0xFF670024),
-    lightTintTop: Color(0xFFF5FBF9),
-    darkPrimary: Color(0xFF6BD8CB),
-    darkOnPrimary: Color(0xFF003732),
-    darkPrimaryContainer: Color(0xFF115E59),
-    darkOnPrimaryContainer: Color(0xFFCCFBF1),
-    darkSecondary: Color(0xFFFFB2BD),
-    darkSecondaryContainer: Color(0xFF881337),
-    darkOnSecondaryContainer: Color(0xFFFFE4EE),
+    label: 'Zen Sage',
+    subtitle: 'Eucalyptus & warm clay',
+    lightPrimary: Color(0xFF23645A),
+    lightPrimaryContainer: Color(0xFFE0F0EC),
+    lightOnPrimaryContainer: Color(0xFF113C35),
+    lightSecondary: Color(0xFF9E5340),
+    lightSecondaryContainer: Color(0xFFF9EAE5),
+    lightOnSecondaryContainer: Color(0xFF632B1E),
+    lightTintTop: Color(0xFFF8FAF8),
+    darkPrimary: Color(0xFF8CC7BC),
+    darkOnPrimary: Color(0xFF0A322C),
+    darkPrimaryContainer: Color(0xFF1B4A42),
+    darkOnPrimaryContainer: Color(0xFFE0F0EC),
+    darkSecondary: Color(0xFFDFA496),
+    darkOnSecondary: Color(0xFF471C12),
+    darkSecondaryContainer: Color(0xFF592A1F),
+    darkOnSecondaryContainer: Color(0xFFF9EAE5),
   ),
-  indigoInk(
-    id: 'indigo_ink',
-    label: 'Indigo Ink',
-    lightPrimary: Color(0xFF3949AB),
-    lightPrimaryContainer: Color(0xFFE8EAF6),
-    lightOnPrimaryContainer: Color(0xFF1A237E),
-    lightSecondary: Color(0xFF00897B),
-    lightSecondaryContainer: Color(0xFFE0F2F1),
-    lightOnSecondaryContainer: Color(0xFF004D40),
-    lightTintTop: Color(0xFFF7F8FC),
-    darkPrimary: Color(0xFFBEC2FF),
-    darkOnPrimary: Color(0xFF000BA6),
-    darkPrimaryContainer: Color(0xFF283593),
-    darkOnPrimaryContainer: Color(0xFFE8EAF6),
-    darkSecondary: Color(0xFF80CBC4),
-    darkSecondaryContainer: Color(0xFF00695C),
-    darkOnSecondaryContainer: Color(0xFFE0F2F1),
+  nordicSlate(
+    id: 'nordic_slate',
+    label: 'Nordic Slate',
+    subtitle: 'Dusty fjord & raw birch',
+    lightPrimary: Color(0xFF425E76),
+    lightPrimaryContainer: Color(0xFFE5EDF4),
+    lightOnPrimaryContainer: Color(0xFF203547),
+    lightSecondary: Color(0xFF9A6146),
+    lightSecondaryContainer: Color(0xFFF8ECE5),
+    lightOnSecondaryContainer: Color(0xFF5D3420),
+    lightTintTop: Color(0xFFF8F9FA),
+    darkPrimary: Color(0xFF9FBCD6),
+    darkOnPrimary: Color(0xFF162B3D),
+    darkPrimaryContainer: Color(0xFF293E51),
+    darkOnPrimaryContainer: Color(0xFFE5EDF4),
+    darkSecondary: Color(0xFFD9AA91),
+    darkOnSecondary: Color(0xFF422110),
+    darkSecondaryContainer: Color(0xFF543322),
+    darkOnSecondaryContainer: Color(0xFFF8ECE5),
   ),
-  terracottaSun(
-    id: 'terracotta_sun',
-    label: 'Terracotta Sun',
-    lightPrimary: Color(0xFFB45309),
-    lightPrimaryContainer: Color(0xFFFEF3C7),
-    lightOnPrimaryContainer: Color(0xFF78350F),
-    lightSecondary: Color(0xFF0F766E),
-    lightSecondaryContainer: Color(0xFFCCFBF1),
-    lightOnSecondaryContainer: Color(0xFF115E59),
-    lightTintTop: Color(0xFFFDF9F4),
-    darkPrimary: Color(0xFFFCD34D),
-    darkOnPrimary: Color(0xFF451A03),
-    darkPrimaryContainer: Color(0xFF92400E),
-    darkOnPrimaryContainer: Color(0xFFFEF3C7),
-    darkSecondary: Color(0xFF6BD8CB),
-    darkSecondaryContainer: Color(0xFF29A195),
-    darkOnSecondaryContainer: Color(0xFF001D1A),
+  sunsetRose(
+    id: 'sunset_rose',
+    label: 'Sunset Rose',
+    subtitle: 'Warm blush & apricot',
+    lightPrimary: Color(0xFFAD3554),
+    lightPrimaryContainer: Color(0xFFFCEBEF),
+    lightOnPrimaryContainer: Color(0xFF6E162E),
+    lightSecondary: Color(0xFFA4582C),
+    lightSecondaryContainer: Color(0xFFFAEDE4),
+    lightOnSecondaryContainer: Color(0xFF623012),
+    lightTintTop: Color(0xFFFCF9F7),
+    darkPrimary: Color(0xFFEAA8B8),
+    darkOnPrimary: Color(0xFF520E21),
+    darkPrimaryContainer: Color(0xFF631F32),
+    darkOnPrimaryContainer: Color(0xFFFCEBEF),
+    darkSecondary: Color(0xFFE2B192),
+    darkOnSecondary: Color(0xFF45210B),
+    darkSecondaryContainer: Color(0xFF562E17),
+    darkOnSecondaryContainer: Color(0xFFFAEDE4),
   ),
-  plumSketch(
-    id: 'plum_sketch',
-    label: 'Plum Sketch',
-    lightPrimary: Color(0xFF7A1FA0),
-    lightPrimaryContainer: Color(0xFFF3E5F5),
-    lightOnPrimaryContainer: Color(0xFF4A148C),
-    lightSecondary: Color(0xFFD81B60),
-    lightSecondaryContainer: Color(0xFFFCE4EC),
-    lightOnSecondaryContainer: Color(0xFF880E4F),
-    lightTintTop: Color(0xFFFAF6FC),
-    darkPrimary: Color(0xFFE1BEE7),
-    darkOnPrimary: Color(0xFF4A0072),
-    darkPrimaryContainer: Color(0xFF6A1B9A),
-    darkOnPrimaryContainer: Color(0xFFF3E5F5),
-    darkSecondary: Color(0xFFF48FB1),
-    darkSecondaryContainer: Color(0xFFAD1457),
-    darkOnSecondaryContainer: Color(0xFFFCE4EC),
+  ochreUmber(
+    id: 'ochre_umber',
+    label: 'Ochre & Umber',
+    subtitle: 'Sunlit clay & herbarium',
+    lightPrimary: Color(0xFF944D21),
+    lightPrimaryContainer: Color(0xFFF9ECE0),
+    lightOnPrimaryContainer: Color(0xFF5A2A0D),
+    lightSecondary: Color(0xFF4B665A),
+    lightSecondaryContainer: Color(0xFFE6EFEA),
+    lightOnSecondaryContainer: Color(0xFF263B32),
+    lightTintTop: Color(0xFFFCF9F4),
+    darkPrimary: Color(0xFFDDAE8A),
+    darkOnPrimary: Color(0xFF482108),
+    darkPrimaryContainer: Color(0xFF5E3216),
+    darkOnPrimaryContainer: Color(0xFFF9ECE0),
+    darkSecondary: Color(0xFFA7C1B5),
+    darkOnSecondary: Color(0xFF192B23),
+    darkSecondaryContainer: Color(0xFF2C4339),
+    darkOnSecondaryContainer: Color(0xFFE6EFEA),
+  ),
+  graphiteInk(
+    id: 'graphite_ink',
+    label: 'Graphite Mono',
+    subtitle: 'Gallery ink & stone linen',
+    lightPrimary: Color(0xFF282A2F),
+    lightPrimaryContainer: Color(0xFFE9EAED),
+    lightOnPrimaryContainer: Color(0xFF1A1B1F),
+    lightSecondary: Color(0xFF6B6258),
+    lightSecondaryContainer: Color(0xFFEFECE7),
+    lightOnSecondaryContainer: Color(0xFF3C352E),
+    lightTintTop: Color(0xFFFAFAFA),
+    darkPrimary: Color(0xFFE3E4E8),
+    darkOnPrimary: Color(0xFF191B1F),
+    darkPrimaryContainer: Color(0xFF32353C),
+    darkOnPrimaryContainer: Color(0xFFF1F2F4),
+    darkSecondary: Color(0xFFC5BDB3),
+    darkOnSecondary: Color(0xFF2D2822),
+    darkSecondaryContainer: Color(0xFF3F3A34),
+    darkOnSecondaryContainer: Color(0xFFEFECE7),
   );
 
   final String id;
   final String label;
+  final String subtitle;
   final Color lightPrimary;
   final Color lightPrimaryContainer;
   final Color lightOnPrimaryContainer;
@@ -109,12 +140,14 @@ enum StudioColorTheme {
   final Color darkPrimaryContainer;
   final Color darkOnPrimaryContainer;
   final Color darkSecondary;
+  final Color darkOnSecondary;
   final Color darkSecondaryContainer;
   final Color darkOnSecondaryContainer;
 
   const StudioColorTheme({
     required this.id,
     required this.label,
+    required this.subtitle,
     required this.lightPrimary,
     required this.lightPrimaryContainer,
     required this.lightOnPrimaryContainer,
@@ -127,20 +160,41 @@ enum StudioColorTheme {
     required this.darkPrimaryContainer,
     required this.darkOnPrimaryContainer,
     required this.darkSecondary,
+    required this.darkOnSecondary,
     required this.darkSecondaryContainer,
     required this.darkOnSecondaryContainer,
   });
 
   static StudioColorTheme fromId(String? id) {
-    for (final value in StudioColorTheme.values) {
-      if (value.id == id) return value;
+    switch (id) {
+      case 'indigo_ink':
+        return StudioColorTheme.nordicSlate;
+      case 'botanical_sage':
+        return StudioColorTheme.studioJade;
+      case 'terracotta_sun':
+        return StudioColorTheme.ochreUmber;
+      case 'plum_sketch':
+        return StudioColorTheme.sunsetRose;
+      default:
+        for (final value in StudioColorTheme.values) {
+          if (value.id == id) return value;
+        }
+        return StudioColorTheme.mulberryPress;
     }
-    return StudioColorTheme.mulberryPress;
   }
 
   LinearGradient screenGradientFor(Brightness brightness) {
     if (brightness == Brightness.dark) {
-      return AppColors.darkScreenGradient;
+      final topTint = Color.lerp(
+        AppColors.darkBackground,
+        darkPrimary,
+        0.055,
+      )!;
+      return LinearGradient(
+        colors: [topTint, AppColors.darkBackground],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      );
     }
     return LinearGradient(
       colors: [lightTintTop, AppColors.backgroundLight],
@@ -171,9 +225,8 @@ class DabbleThemeExtension extends ThemeExtension<DabbleThemeExtension> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return DabbleThemeExtension(
       colorTheme: StudioColorTheme.mulberryPress,
-      screenGradient: isDark
-          ? AppColors.darkScreenGradient
-          : AppColors.screenGradient,
+      screenGradient:
+          isDark ? AppColors.darkScreenGradient : AppColors.screenGradient,
       hairlineBorder:
           isDark ? AppColors.darkOutlineVariant : AppColors.outlineVariant,
       cardWellSurface:

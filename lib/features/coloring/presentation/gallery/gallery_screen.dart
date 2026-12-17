@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
@@ -8,171 +7,72 @@ import 'package:coloring_book_app/features/coloring/data/repositories/studio_pre
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_tag.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/coloring_template.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
-import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
 import 'package:coloring_book_app/features/coloring/presentation/canvas/svg_paint_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/creations/colored_images_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/coloring_pagination_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/illustration_card_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/tag_chip_widget.dart';
+import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:responsive_builder/responsive_builder.dart';
 import 'package:shimmer/shimmer.dart';
 
 /// Coloring gallery with tag filter pills, favorites toggle, pagination,
-/// and saved status badges styled in Dabble — Mulberry Press.
-class GalleryScreen extends StatefulWidget {
-  final TemplateRepository templateRepository;
-  final ArtworkStorageRepository storageRepository;
-  final GalleryExportService exportService;
-  final ShareService shareService;
-  final StudioPreferences? studioPreferences;
+/// and saved status badges powered by Riverpod cached catalog & creations.
+class GalleryScreen extends ConsumerStatefulWidget {
   final bool embeddedInShell;
-  final ValueNotifier<int>? refreshTrigger;
-  final VoidCallback? onLibraryChanged;
 
   const GalleryScreen({
     super.key,
-    required this.templateRepository,
-    required this.storageRepository,
-    required this.exportService,
-    required this.shareService,
-    this.studioPreferences,
     this.embeddedInShell = false,
-    this.refreshTrigger,
-    this.onLibraryChanged,
   });
 
   @override
-  State<GalleryScreen> createState() => _GalleryScreenState();
+  ConsumerState<GalleryScreen> createState() => _GalleryScreenState();
 }
 
-class _GalleryScreenState extends State<GalleryScreen> {
-  List<ColoringTag> _tags = [];
-  List<ColoringTemplate> _templates = [];
-  Set<String> _favoriteIds = {};
-  Map<String, SavedArtwork> _savedByTemplate = {};
-  Map<String, Uint8List> _savedThumbs = {};
-
-  final List<int> _selectedTagIds = [];
+class _GalleryScreenState extends ConsumerState<GalleryScreen> {
+  final Set<int> _selectedTagIds = {};
   bool _favoritesOnly = false;
-  bool _isLoading = true;
   int _offset = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    widget.refreshTrigger?.addListener(_loadAll);
-    _loadAll();
-  }
-
-  @override
-  void didUpdateWidget(covariant GalleryScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshTrigger != widget.refreshTrigger) {
-      oldWidget.refreshTrigger?.removeListener(_loadAll);
-      widget.refreshTrigger?.addListener(_loadAll);
+  Future<void> _openCanvas(
+    ColoringTemplate template,
+    SavedArtwork? existing,
+  ) async {
+    ref.read(studioPreferencesProvider.notifier).triggerHaptic();
+    var resolvedExisting = existing;
+    if (resolvedExisting == null && ref.read(artworksProvider).isLoading) {
+      try {
+        final loaded = await ref.read(artworksProvider.future);
+        resolvedExisting = loaded.latestByTemplate[template.id];
+      } catch (_) {
+        // Proceed cleanly if library loading fails.
+      }
+      if (!mounted) return;
     }
-  }
-
-  @override
-  void dispose() {
-    widget.refreshTrigger?.removeListener(_loadAll);
-    super.dispose();
-  }
-
-  Future<void> _loadAll() async {
-    if (mounted) setState(() => _isLoading = true);
-    final tagsFuture = widget.templateRepository.getTags();
-    final favsFuture = widget.templateRepository.getFavoriteIds();
-    final templatesFuture = widget.templateRepository.getTemplates(
-      tagIds: _selectedTagIds,
-    );
-    final artworksFuture = widget.storageRepository.listArtworks();
-
-    final tags = await tagsFuture;
-    final favs = await favsFuture;
-    final templates = await templatesFuture;
-    final artworks = await artworksFuture;
-
-    final savedMap = <String, SavedArtwork>{};
-    for (final art in artworks) {
-      savedMap.putIfAbsent(art.templateId, () => art);
-    }
-
-    final thumbEntries = await Future.wait(
-      savedMap.entries.map((entry) async {
-        final bytes =
-            await widget.storageRepository.loadPreviewBytes(entry.value);
-        return bytes == null ? null : MapEntry(entry.key, bytes);
-      }),
-    );
-    final thumbsMap = <String, Uint8List>{
-      for (final entry in thumbEntries)
-        if (entry != null) entry.key: entry.value,
-    };
-
-    if (!mounted) return;
-    setState(() {
-      _tags = tags;
-      _favoriteIds = favs;
-      _templates = templates;
-      _savedByTemplate = savedMap;
-      _savedThumbs = thumbsMap;
-      _isLoading = false;
-    });
-  }
-
-  Future<void> _reloadTemplatesOnly() async {
-    final templates = await widget.templateRepository.getTemplates(
-      tagIds: _selectedTagIds,
-    );
-    if (!mounted) return;
-    setState(() {
-      _templates = templates;
-      _offset = 0;
-    });
-  }
-
-  Future<void> _toggleFavorite(String templateId) async {
-    final updated = await widget.templateRepository.toggleFavorite(templateId);
-    if (!mounted) return;
-    setState(() => _favoriteIds = updated);
-    widget.onLibraryChanged?.call();
-  }
-
-  Future<void> _openCanvas(ColoringTemplate template) async {
-    final existing = _savedByTemplate[template.id];
     await Navigator.push(
       context,
-      DabbleMotion.route(
+      DabbleMotion.route<void>(
         (_) => SvgPaintScreen(
           template: template,
-          existingArtwork: existing,
-          storageRepository: widget.storageRepository,
-          exportService: widget.exportService,
-          shareService: widget.shareService,
-          studioPreferences: widget.studioPreferences,
+          existingArtwork: resolvedExisting,
         ),
       ),
     );
-    await _loadAll();
-    widget.onLibraryChanged?.call();
+    await ref.read(artworksProvider.notifier).refresh();
   }
 
   Future<void> _openCreations() async {
+    ref.read(studioPreferencesProvider.notifier).triggerHaptic();
     await Navigator.push(
       context,
-      DabbleMotion.route(
-        (_) => ColoredImagesScreen(
-          storageRepository: widget.storageRepository,
-          exportService: widget.exportService,
-          shareService: widget.shareService,
-          studioPreferences: widget.studioPreferences,
-        ),
+      DabbleMotion.route<void>(
+        (_) => const ColoredImagesScreen(),
       ),
     );
-    await _loadAll();
-    widget.onLibraryChanged?.call();
+    await ref.read(artworksProvider.notifier).refresh();
   }
 
   @override
@@ -181,6 +81,28 @@ class _GalleryScreenState extends State<GalleryScreen> {
     final ext = DabbleThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hairline = ext.hairlineBorder;
+
+    final tagsAsync = ref.watch(tagsProvider);
+    final templatesAsync = ref.watch(templatesProvider);
+    final favsAsync = ref.watch(favoritesProvider);
+    final artworksAsync = ref.watch(artworksProvider);
+
+    final tags = tagsAsync.value ?? const <ColoringTag>[];
+    final allTemplates = templatesAsync.value ?? const <ColoringTemplate>[];
+    final favoriteIds = favsAsync.value ?? const <String>{};
+    final library = artworksAsync.value ?? const ArtworksLibraryState();
+    final isLoading = templatesAsync.isLoading || artworksAsync.isLoading;
+
+    final tagFiltered = _selectedTagIds.isEmpty
+        ? allTemplates
+        : allTemplates
+            .where((t) => _selectedTagIds.any(t.tagIds.contains))
+            .toList(growable: false);
+    final filtered = _favoritesOnly
+        ? tagFiltered
+            .where((t) => favoriteIds.contains(t.id))
+            .toList(growable: false)
+        : tagFiltered;
 
     return ResponsiveBuilder(
       builder: (context, sizing) {
@@ -192,12 +114,6 @@ class _GalleryScreenState extends State<GalleryScreen> {
         };
         final int itemsPerPage =
             deviceType == DeviceScreenType.desktop ? 12 : 10;
-
-        final filtered = _favoritesOnly
-            ? _templates
-                .where((t) => _favoriteIds.contains(t.id))
-                .toList(growable: false)
-            : _templates;
 
         final int totalPages =
             filtered.isEmpty ? 1 : (filtered.length / itemsPerPage).ceil();
@@ -245,8 +161,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
                       tooltip: 'My Creations',
                       onPressed: _openCreations,
                       icon: Badge(
-                        isLabelVisible: _savedByTemplate.isNotEmpty,
-                        label: Text('${_savedByTemplate.length}'),
+                        isLabelVisible: library.latestByTemplate.isNotEmpty,
+                        label: Text('${library.latestByTemplate.length}'),
                         backgroundColor: scheme.primary,
                         child: Icon(
                           Icons.collections_bookmark_outlined,
@@ -264,7 +180,12 @@ class _GalleryScreenState extends State<GalleryScreen> {
               bottom: !widget.embeddedInShell,
               child: RefreshIndicator(
                 color: scheme.primary,
-                onRefresh: _loadAll,
+                onRefresh: () async {
+                  ref.invalidate(tagsProvider);
+                  ref.invalidate(templatesProvider);
+                  ref.invalidate(favoritesProvider);
+                  await ref.read(artworksProvider.notifier).refresh();
+                },
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
@@ -293,12 +214,14 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                 label: 'All pages',
                                 isSelected: _selectedTagIds.isEmpty,
                                 onTap: () {
-                                  setState(() => _selectedTagIds.clear());
-                                  _reloadTemplatesOnly();
+                                  setState(() {
+                                    _selectedTagIds.clear();
+                                    _offset = 0;
+                                  });
                                 },
                               ),
                             ),
-                            for (final tag in _tags)
+                            for (final tag in tags)
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: TagChipWidget(
@@ -306,13 +229,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                   isSelected: _selectedTagIds.contains(tag.id),
                                   onTap: () {
                                     setState(() {
-                                      if (_selectedTagIds.contains(tag.id)) {
-                                        _selectedTagIds.remove(tag.id);
-                                      } else {
+                                      if (!_selectedTagIds.remove(tag.id)) {
                                         _selectedTagIds.add(tag.id);
                                       }
+                                      _offset = 0;
                                     });
-                                    _reloadTemplatesOnly();
                                   },
                                 ),
                               ),
@@ -320,7 +241,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                         ),
                       ),
                     ),
-                    if (_isLoading)
+                    if (isLoading && allTemplates.isEmpty)
                       SliverPadding(
                         padding: const EdgeInsets.all(10),
                         sliver: SliverGrid(
@@ -384,7 +305,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
                           delegate: SliverChildBuilderDelegate(
                             (_, index) {
                               final template = pageItems[index];
-                              final savedThumb = _savedThumbs[template.id];
+                              final saved =
+                                  library.latestByTemplate[template.id];
+                              final savedThumb = saved != null
+                                  ? library.previews[saved.id]
+                                  : null;
                               return DabbleFadeSlideIn(
                                 delay: Duration(
                                   milliseconds: 35 * (index % 6),
@@ -399,14 +324,20 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                       ? template.svgSource
                                       : null,
                                   previewBytes: savedThumb,
-                                  isColored: _savedByTemplate.containsKey(
-                                    template.id,
-                                  ),
+                                  isColored: saved != null,
                                   isFavorite:
-                                      _favoriteIds.contains(template.id),
-                                  onFavoriteToggle: () =>
-                                      _toggleFavorite(template.id),
-                                  onTap: () => _openCanvas(template),
+                                      favoriteIds.contains(template.id),
+                                  onFavoriteToggle: () {
+                                    ref
+                                        .read(
+                                          studioPreferencesProvider.notifier,
+                                        )
+                                        .triggerHaptic();
+                                    ref
+                                        .read(favoritesProvider.notifier)
+                                        .toggle(template.id);
+                                  },
+                                  onTap: () => _openCanvas(template, saved),
                                 ),
                               );
                             },

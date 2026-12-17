@@ -4,136 +4,132 @@ import 'package:coloring_book_app/core/theme/app_theme.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shared appearance (Light / Dark) and whole-app accent theme selector used
 /// in both the first-launch Theme Picker and Studio Settings.
-class StudioThemePickerSection extends StatelessWidget {
-  final StudioPreferences studioPreferences;
+class StudioThemePickerSection extends ConsumerWidget {
   final bool showLivePreview;
 
   const StudioThemePickerSection({
     super.key,
-    required this.studioPreferences,
     this.showLivePreview = true,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: studioPreferences,
-      builder: (context, _) {
-        final isDarkMode = studioPreferences.darkMode;
-        final activePalette = studioPreferences.colorTheme;
-        final scheme = Theme.of(context).colorScheme;
-        final ext = DabbleThemeExtension.of(context);
-        final isAppDark = Theme.of(context).brightness == Brightness.dark;
-        final cardSurface =
-            isAppDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefsState = ref.watch(studioPreferencesProvider);
+    final prefsNotifier = ref.read(studioPreferencesProvider.notifier);
+    final isDarkMode = prefsState.darkMode;
+    final activePalette = prefsState.colorTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final ext = DabbleThemeExtension.of(context);
+    final isAppDark = Theme.of(context).brightness == Brightness.dark;
+    final cardSurface =
+        isAppDark ? AppColors.darkSurfaceContainer : AppColors.surfaceLight;
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showLivePreview) ...[
-              _LiveMiniPreviewCard(
-                palette: activePalette,
-                previewDark: isDarkMode,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showLivePreview) ...[
+          _LiveMiniPreviewCard(
+            palette: activePalette,
+            previewDark: isDarkMode,
+          ),
+          const SizedBox(height: 22),
+        ],
+        Text(
+          'Appearance',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: cardSurface,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: ext.hairlineBorder),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _AppearanceOption(
+                  label: 'Warm Rag',
+                  icon: Icons.wb_sunny_outlined,
+                  selected: !isDarkMode,
+                  onTap: () {
+                    prefsNotifier.triggerHaptic();
+                    prefsNotifier.setDarkMode(false);
+                  },
+                ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(width: 4),
+              Expanded(
+                child: _AppearanceOption(
+                  label: 'Studio Charcoal',
+                  icon: Icons.nightlight_round,
+                  selected: isDarkMode,
+                  onTap: () {
+                    prefsNotifier.triggerHaptic();
+                    prefsNotifier.setDarkMode(true);
+                  },
+                ),
+              ),
             ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Color theme',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
             Text(
-              'Appearance',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: cardSurface,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: ext.hairlineBorder),
+              activePalette.label,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: scheme.primary,
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _AppearanceOption(
-                      label: 'Warm Rag',
-                      icon: Icons.wb_sunny_outlined,
-                      selected: !isDarkMode,
-                      onTap: () {
-                        studioPreferences.triggerHaptic();
-                        studioPreferences.setDarkMode(false);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: _AppearanceOption(
-                      label: 'Studio Charcoal',
-                      icon: Icons.nightlight_round,
-                      selected: isDarkMode,
-                      onTap: () {
-                        studioPreferences.triggerHaptic();
-                        studioPreferences.setDarkMode(true);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Color theme',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                Text(
-                  activePalette.label,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final columns = constraints.maxWidth >= 520 ? 3 : 2;
-                const spacing = 10.0;
-                final tileWidth =
-                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
-
-                return Wrap(
-                  spacing: spacing,
-                  runSpacing: spacing,
-                  children: StudioColorTheme.values.map((theme) {
-                    final selected = activePalette == theme;
-                    return SizedBox(
-                      width: tileWidth,
-                      child: _ColorThemeTile(
-                        theme: theme,
-                        previewDark: isDarkMode,
-                        selected: selected,
-                        onTap: () {
-                          studioPreferences.triggerHaptic();
-                          studioPreferences.setColorTheme(theme);
-                        },
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
             ),
           ],
-        );
-      },
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 520 ? 3 : 2;
+            const spacing = 10.0;
+            final tileWidth =
+                (constraints.maxWidth - spacing * (columns - 1)) / columns;
+
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: StudioColorTheme.values.map((theme) {
+                final selected = activePalette == theme;
+                return SizedBox(
+                  width: tileWidth,
+                  child: _ColorThemeTile(
+                    theme: theme,
+                    previewDark: isDarkMode,
+                    selected: selected,
+                    onTap: () {
+                      prefsNotifier.triggerHaptic();
+                      prefsNotifier.setColorTheme(theme);
+                    },
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
     );
   }
 }
@@ -352,6 +348,18 @@ class _ColorThemeTile extends StatelessWidget {
                       fontSize: 13,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                       color: scheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    theme.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],

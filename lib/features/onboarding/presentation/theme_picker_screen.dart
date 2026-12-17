@@ -3,32 +3,32 @@ import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/onboarding/presentation/widgets/theme_picker_section.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Onboarding & standalone studio theme picker screen matching Stitch's
 /// "Dabble — Choose Your Studio Look" design.
-class ThemePickerScreen extends StatelessWidget {
-  final StudioPreferences studioPreferences;
+class ThemePickerScreen extends ConsumerWidget {
   final VoidCallback onComplete;
   final bool isOnboardingStep;
 
   const ThemePickerScreen({
     super.key,
-    required this.studioPreferences,
     required this.onComplete,
     this.isOnboardingStep = true,
   });
 
-  Future<void> _applyAndContinue() async {
-    studioPreferences.triggerHaptic();
+  Future<void> _applyAndContinue(WidgetRef ref) async {
+    final notifier = ref.read(studioPreferencesProvider.notifier);
+    notifier.triggerHaptic();
     if (isOnboardingStep) {
-      await studioPreferences.completeOnboarding();
+      await notifier.completeOnboarding();
     }
     onComplete();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final ext = DabbleThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -101,9 +101,8 @@ class ThemePickerScreen extends StatelessWidget {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
-                      child: DabbleFadeSlideIn(
+                      child: const DabbleFadeSlideIn(
                         child: StudioThemePickerSection(
-                          studioPreferences: studioPreferences,
                           showLivePreview: true,
                         ),
                       ),
@@ -127,7 +126,7 @@ class ThemePickerScreen extends StatelessWidget {
                         DabblePressScale(
                           pressedScale: 0.97,
                           child: ElevatedButton(
-                            onPressed: _applyAndContinue,
+                            onPressed: () => _applyAndContinue(ref),
                             style: ElevatedButton.styleFrom(
                               minimumSize: const Size.fromHeight(50),
                             ),

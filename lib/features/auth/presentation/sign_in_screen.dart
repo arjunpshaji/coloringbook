@@ -3,29 +3,27 @@ import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
 import 'package:coloring_book_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
+import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
 import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Email/Password + Guest sign-in screen styled after Stitch's Sign In & Sign Up.
-class SignInScreen extends StatefulWidget {
-  final AuthRepository authRepository;
-  final StudioPreferences studioPreferences;
+class SignInScreen extends ConsumerStatefulWidget {
   final VoidCallback onAuthenticated;
   final bool showGuestOption;
 
   const SignInScreen({
     super.key,
-    required this.authRepository,
-    required this.studioPreferences,
     required this.onAuthenticated,
     this.showGuestOption = true,
   });
 
   @override
-  State<SignInScreen> createState() => _SignInScreenState();
+  ConsumerState<SignInScreen> createState() => _SignInScreenState();
 }
 
-class _SignInScreenState extends State<SignInScreen> {
+class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -46,17 +44,18 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() || _submitting) return;
     setState(() => _submitting = true);
-    widget.studioPreferences.triggerHaptic();
+    ref.read(studioPreferencesProvider.notifier).triggerHaptic();
+    final authRepository = ref.read(authRepositoryProvider);
 
     try {
       if (_isSignUp) {
-        await widget.authRepository.signUpWithEmail(
+        await authRepository.signUpWithEmail(
           _nameController.text,
           _emailController.text,
           _passwordController.text,
         );
       } else {
-        await widget.authRepository.signInWithEmail(
+        await authRepository.signInWithEmail(
           _emailController.text,
           _passwordController.text,
         );
@@ -85,9 +84,9 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _continueAsGuest() async {
     if (_submitting) return;
     setState(() => _submitting = true);
-    widget.studioPreferences.triggerHaptic();
+    ref.read(studioPreferencesProvider.notifier).triggerHaptic();
     try {
-      await widget.authRepository.signInAsGuest();
+      await ref.read(authRepositoryProvider).signInAsGuest();
       if (!mounted) return;
       widget.onAuthenticated();
     } on StudioAuthException catch (e) {
@@ -203,7 +202,11 @@ class _SignInScreenState extends State<SignInScreen> {
                                     selected: !_isSignUp,
                                     onTap: () {
                                       if (_submitting) return;
-                                      widget.studioPreferences.triggerHaptic();
+                                      ref
+                                          .read(
+                                            studioPreferencesProvider.notifier,
+                                          )
+                                          .triggerHaptic();
                                       setState(() => _isSignUp = false);
                                     },
                                   ),
@@ -215,7 +218,11 @@ class _SignInScreenState extends State<SignInScreen> {
                                     selected: _isSignUp,
                                     onTap: () {
                                       if (_submitting) return;
-                                      widget.studioPreferences.triggerHaptic();
+                                      ref
+                                          .read(
+                                            studioPreferencesProvider.notifier,
+                                          )
+                                          .triggerHaptic();
                                       setState(() => _isSignUp = true);
                                     },
                                   ),

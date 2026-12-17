@@ -223,7 +223,7 @@ class AppTheme {
       primaryContainer: palette.darkPrimaryContainer,
       onPrimaryContainer: palette.darkOnPrimaryContainer,
       secondary: palette.darkSecondary,
-      onSecondary: const Color(0xFF003732),
+      onSecondary: palette.darkOnSecondary,
       secondaryContainer: palette.darkSecondaryContainer,
       onSecondaryContainer: palette.darkOnSecondaryContainer,
       error: const Color(0xFFFFB4AB),
@@ -231,7 +231,7 @@ class AppTheme {
       surface: AppColors.darkSurfaceContainer,
       onSurface: AppColors.darkOnSurface,
       onSurfaceVariant: AppColors.darkOnSurfaceVariant,
-      outline: const Color(0xFFA58A8D),
+      outline: const Color(0xFF8C8F98),
       outlineVariant: AppColors.darkOutlineVariant,
     );
 

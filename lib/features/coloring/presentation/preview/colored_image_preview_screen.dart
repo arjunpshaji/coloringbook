@@ -1,44 +1,51 @@
 import 'package:coloring_book_app/core/theme/app_colors.dart';
 import 'package:coloring_book_app/core/theme/dabble_motion.dart';
 import 'package:coloring_book_app/core/theme/studio_color_theme.dart';
-import 'package:coloring_book_app/features/coloring/data/repositories/studio_preferences.dart';
 import 'package:coloring_book_app/features/coloring/domain/models/saved_artwork.dart';
 import 'package:coloring_book_app/features/coloring/domain/repositories/coloring_repositories.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/illustration_card_widget.dart';
+import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
 import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:responsive_builder/responsive_builder.dart';
 
 /// Displays the exported artwork PNG matching Stitch's Save artwork screen:
 /// square preview card with "100% · Saved to studio" pill, completion headline,
 /// export action card (Download, Share, Done), and Recently Saved grid.
-class ColoredImagePreviewScreen extends StatefulWidget {
+class ColoredImagePreviewScreen extends ConsumerStatefulWidget {
   final SavedArtwork artwork;
   final Uint8List? previewBytes;
-  final ArtworkStorageRepository storageRepository;
-  final GalleryExportService exportService;
-  final ShareService shareService;
-  final StudioPreferences? studioPreferences;
+  final ArtworkStorageRepository? storageRepository;
+  final GalleryExportService? exportService;
+  final ShareService? shareService;
   final ValueChanged<SavedArtwork> onOpenArtwork;
 
   const ColoredImagePreviewScreen({
     super.key,
     required this.artwork,
     this.previewBytes,
-    required this.storageRepository,
-    required this.exportService,
-    required this.shareService,
-    this.studioPreferences,
+    this.storageRepository,
+    this.exportService,
+    this.shareService,
     required this.onOpenArtwork,
   });
 
   @override
-  State<ColoredImagePreviewScreen> createState() =>
+  ConsumerState<ColoredImagePreviewScreen> createState() =>
       _ColoredImagePreviewScreenState();
 }
 
-class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
+class _ColoredImagePreviewScreenState
+    extends ConsumerState<ColoredImagePreviewScreen> {
+  ArtworkStorageRepository get _storage =>
+      widget.storageRepository ?? ref.read(storageRepositoryProvider);
+  GalleryExportService get _exporter =>
+      widget.exportService ?? ref.read(exportServiceProvider);
+  ShareService get _sharer =>
+      widget.shareService ?? ref.read(shareServiceProvider);
+
   Uint8List? _previewBytes;
   List<SavedArtwork> _recentArtworks = [];
   final Map<String, Uint8List> _recentThumbBytes = {};
@@ -58,9 +65,9 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
 
   Future<void> _loadData() async {
     final previewFuture = _previewBytes == null
-        ? widget.storageRepository.loadPreviewBytes(widget.artwork)
+        ? _storage.loadPreviewBytes(widget.artwork)
         : Future<Uint8List?>.value(null);
-    final artworksFuture = widget.storageRepository.listArtworks();
+    final artworksFuture = _storage.listArtworks();
 
     final loadedPreview = await previewFuture;
     if (mounted && loadedPreview != null) {
@@ -70,7 +77,7 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
     final artworks = await artworksFuture;
     final thumbEntries = await Future.wait(
       artworks.map((item) async {
-        final bytes = await widget.storageRepository.loadPreviewBytes(item);
+        final bytes = await _storage.loadPreviewBytes(item);
         return bytes == null ? null : MapEntry(item.id, bytes);
       }),
     );
@@ -96,7 +103,7 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
 
     try {
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final ok = await widget.exportService.savePngToGallery(
+      final ok = await _exporter.savePngToGallery(
         pngBytes: bytes,
         fileName: 'coloring_$timestamp',
       );
@@ -128,7 +135,7 @@ class _ColoredImagePreviewScreenState extends State<ColoredImagePreviewScreen> {
         box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
 
     try {
-      await widget.shareService.sharePng(
+      await _sharer.sharePng(
         pngBytes: bytes,
         fileName: 'coloring_${widget.artwork.id}',
         text: 'Check out my "${widget.artwork.title}" artwork!',

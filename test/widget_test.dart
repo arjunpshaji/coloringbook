@@ -15,15 +15,17 @@ import 'package:coloring_book_app/features/coloring/presentation/creations/color
 import 'package:coloring_book_app/features/coloring/presentation/gallery/gallery_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/gallery/widgets/tag_chip_widget.dart';
 import 'package:coloring_book_app/features/coloring/presentation/home/home_screen.dart';
+import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
 import 'package:coloring_book_app/features/coloring/presentation/settings/settings_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/shell/main_shell_screen.dart';
 import 'package:coloring_book_app/features/coloring/presentation/widgets/coloring_snackbar.dart';
 import 'package:coloring_book_app/features/onboarding/presentation/splash_screen.dart';
 import 'package:coloring_book_app/features/onboarding/presentation/theme_picker_screen.dart';
 import 'package:coloring_book_app/main.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MemoryStorageRepository implements ArtworkStorageRepository {
@@ -186,6 +188,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(selectedTool, 'pencil');
       expect(selectedColor, const Color(0xFF1E88E5));
+
+      // Switch curated pigment pack and verify swatch updates cleanly.
+      expect(find.text('Studio Mix'), findsOneWidget);
+      await tester.tap(find.text('Botanical'));
+      await tester.pumpAndSettle();
+      expect(
+        selectedColor,
+        DrawingToolsAndPaletteWidget.curatedPalettes[1].colors.first,
+      );
+    });
+
+    testWidgets('canvas dock meets WCAG & tap guidelines in Nordic Slate dark mode',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.themeFor(
+              StudioColorTheme.nordicSlate,
+              Brightness.dark,
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: DrawingToolsAndPaletteWidget(
+                  selectedTool: 'brush',
+                  selectedColor:
+                      DrawingToolsAndPaletteWidget.baseColors.first,
+                  onToolSelected: (_) {},
+                  onColorSelected: (_) {},
+                  onWidthAdjustment: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      } finally {
+        handle.dispose();
+      }
     });
   });
 
@@ -193,13 +238,18 @@ void main() {
     testWidgets('loads bundled templates and filters by tag', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(
-        MaterialApp(
-          home: GalleryScreen(
-            templateRepository: LocalTemplateRepository(),
-            storageRepository: _MemoryStorageRepository(),
-            exportService: _FakeExportService(),
-            shareService: _FakeShareService(),
-          ),
+        ProviderScope(
+          overrides: [
+            templateRepositoryProvider.overrideWithValue(
+              LocalTemplateRepository(),
+            ),
+            storageRepositoryProvider.overrideWithValue(
+              _MemoryStorageRepository(),
+            ),
+            exportServiceProvider.overrideWithValue(_FakeExportService()),
+            shareServiceProvider.overrideWithValue(_FakeShareService()),
+          ],
+          child: const MaterialApp(home: GalleryScreen()),
         ),
       );
 
@@ -225,16 +275,22 @@ void main() {
       addTearDown(() => SvgPaintScreen.debugSvgFetcher = null);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: SvgPaintScreen(
-            template: const ColoringTemplate(
-              id: 'test_square',
-              title: 'Test Square',
-              svgSource: 'test.svg',
+        ProviderScope(
+          overrides: [
+            storageRepositoryProvider.overrideWithValue(
+              _MemoryStorageRepository(),
             ),
-            storageRepository: _MemoryStorageRepository(),
-            exportService: _FakeExportService(),
-            shareService: _FakeShareService(),
+            exportServiceProvider.overrideWithValue(_FakeExportService()),
+            shareServiceProvider.overrideWithValue(_FakeShareService()),
+          ],
+          child: const MaterialApp(
+            home: SvgPaintScreen(
+              template: ColoringTemplate(
+                id: 'test_square',
+                title: 'Test Square',
+                svgSource: 'test.svg',
+              ),
+            ),
           ),
         ),
       );
@@ -305,12 +361,13 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: ColoredImagesScreen(
-            storageRepository: repo,
-            exportService: _FakeExportService(),
-            shareService: _FakeShareService(),
-          ),
+        ProviderScope(
+          overrides: [
+            storageRepositoryProvider.overrideWithValue(repo),
+            exportServiceProvider.overrideWithValue(_FakeExportService()),
+            shareServiceProvider.overrideWithValue(_FakeShareService()),
+          ],
+          child: const MaterialApp(home: ColoredImagesScreen()),
         ),
       );
       await tester.pumpAndSettle();
@@ -352,17 +409,21 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: SvgPaintScreen(
-            template: const ColoringTemplate(
-              id: 'test_square',
-              title: 'Test Square',
-              svgSource: 'test.svg',
+        ProviderScope(
+          overrides: [
+            storageRepositoryProvider.overrideWithValue(repo),
+            exportServiceProvider.overrideWithValue(_FakeExportService()),
+            shareServiceProvider.overrideWithValue(_FakeShareService()),
+          ],
+          child: MaterialApp(
+            home: SvgPaintScreen(
+              template: const ColoringTemplate(
+                id: 'test_square',
+                title: 'Test Square',
+                svgSource: 'test.svg',
+              ),
+              existingArtwork: saved,
             ),
-            existingArtwork: saved,
-            storageRepository: repo,
-            exportService: _FakeExportService(),
-            shareService: _FakeShareService(),
           ),
         ),
       );
@@ -419,16 +480,22 @@ void main() {
 
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            home: SvgPaintScreen(
-              template: const ColoringTemplate(
-                id: 'a11y_square',
-                title: 'A11y Square',
-                svgSource: 'test.svg',
+          ProviderScope(
+            overrides: [
+              storageRepositoryProvider.overrideWithValue(
+                _MemoryStorageRepository(),
               ),
-              storageRepository: _MemoryStorageRepository(),
-              exportService: _FakeExportService(),
-              shareService: _FakeShareService(),
+              exportServiceProvider.overrideWithValue(_FakeExportService()),
+              shareServiceProvider.overrideWithValue(_FakeShareService()),
+            ],
+            child: const MaterialApp(
+              home: SvgPaintScreen(
+                template: ColoringTemplate(
+                  id: 'a11y_square',
+                  title: 'A11y Square',
+                  svgSource: 'test.svg',
+                ),
+              ),
             ),
           ),
         );
@@ -457,24 +524,40 @@ void main() {
     testWidgets('navigates across Home, Gallery, Creations, and Settings tabs',
         (tester) async {
       SharedPreferences.setMockInitialValues({});
-      final prefs = StudioPreferences();
-      await prefs.load();
-      addTearDown(prefs.dispose);
+      final initialPrefs = await StudioPreferencesState.loadFromStorage();
+      final container = ProviderContainer(
+        overrides: [
+          initialPreferencesStateProvider.overrideWithValue(initialPrefs),
+          templateRepositoryProvider.overrideWithValue(
+            LocalTemplateRepository(),
+          ),
+          storageRepositoryProvider.overrideWithValue(
+            _MemoryStorageRepository(),
+          ),
+          exportServiceProvider.overrideWithValue(_FakeExportService()),
+          shareServiceProvider.overrideWithValue(_FakeShareService()),
+        ],
+      );
+      addTearDown(container.dispose);
 
       await tester.pumpWidget(
-        AnimatedBuilder(
-          animation: prefs,
-          builder: (_, _) => MaterialApp(
-            theme: AppTheme.lightTheme,
-            darkTheme: AppTheme.darkTheme,
-            themeMode: prefs.darkMode ? ThemeMode.dark : ThemeMode.light,
-            home: MainShellScreen(
-              templateRepository: LocalTemplateRepository(),
-              storageRepository: _MemoryStorageRepository(),
-              exportService: _FakeExportService(),
-              shareService: _FakeShareService(),
-              studioPreferences: prefs,
-            ),
+        UncontrolledProviderScope(
+          container: container,
+          child: Consumer(
+            builder: (_, ref, _) {
+              final dark = ref.watch(
+                studioPreferencesProvider.select((s) => s.darkMode),
+              );
+              final palette = ref.watch(
+                studioPreferencesProvider.select((s) => s.colorTheme),
+              );
+              return MaterialApp(
+                theme: AppTheme.themeFor(palette, Brightness.light),
+                darkTheme: AppTheme.themeFor(palette, Brightness.dark),
+                themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+                home: const MainShellScreen(),
+              );
+            },
           ),
         ),
       );
@@ -501,7 +584,10 @@ void main() {
 
       await tester.tap(find.text('Cold Press'));
       await tester.pumpAndSettle();
-      expect(prefs.paperGrain, PaperGrain.coldPress);
+      expect(
+        container.read(studioPreferencesProvider).paperGrain,
+        PaperGrain.coldPress,
+      );
     });
 
     testWidgets('HomeScreen displays Resume page card when saved artwork exists',
@@ -521,13 +607,18 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: HomeScreen(
-            templateRepository: LocalTemplateRepository(),
-            storageRepository: repo,
-            exportService: _FakeExportService(),
-            shareService: _FakeShareService(),
+        ProviderScope(
+          overrides: [
+            templateRepositoryProvider.overrideWithValue(
+              LocalTemplateRepository(),
+            ),
+            storageRepositoryProvider.overrideWithValue(repo),
+            exportServiceProvider.overrideWithValue(_FakeExportService()),
+            shareServiceProvider.overrideWithValue(_FakeShareService()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(),
           ),
         ),
       );
@@ -535,6 +626,42 @@ void main() {
 
       expect(find.text('Resume page'), findsOneWidget);
       expect(find.text('In progress'), findsOneWidget);
+      expect(find.text('Curated folio'), findsOneWidget);
+    });
+
+    testWidgets('HomeScreen Browse CTA switches MainShellScreen to Gallery tab',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            initialPreferencesStateProvider.overrideWithValue(
+              const StudioPreferencesState(
+                isLoaded: true,
+                hasCompletedOnboarding: true,
+              ),
+            ),
+            templateRepositoryProvider.overrideWithValue(
+              LocalTemplateRepository(),
+            ),
+            storageRepositoryProvider.overrideWithValue(
+              _MemoryStorageRepository(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const MainShellScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Browse'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Coloring gallery'), findsOneWidget);
     });
 
     testWidgets('ColoringSnackbarCardWidget renders Dabble paper card styles',
@@ -566,35 +693,53 @@ void main() {
       expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
     });
 
-    testWidgets('Liquid Glass dock handles rapid tab switching and reduced motion',
+    testWidgets(
+        'Liquid Glass dock renders borderless active pill and handles rapid switching',
         (tester) async {
       SharedPreferences.setMockInitialValues({});
-      final prefs = StudioPreferences();
-      await prefs.load();
-      addTearDown(prefs.dispose);
+      final initialPrefs = await StudioPreferencesState.loadFromStorage();
 
       await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(
-            size: Size(390, 844),
-            disableAnimations: false,
-          ),
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: MainShellScreen(
-              templateRepository: LocalTemplateRepository(),
-              storageRepository: _MemoryStorageRepository(),
-              exportService: _FakeExportService(),
-              shareService: _FakeShareService(),
-              studioPreferences: prefs,
+        ProviderScope(
+          overrides: [
+            initialPreferencesStateProvider.overrideWithValue(initialPrefs),
+            templateRepositoryProvider.overrideWithValue(
+              LocalTemplateRepository(),
+            ),
+            storageRepositoryProvider.overrideWithValue(
+              _MemoryStorageRepository(),
+            ),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: false,
+            ),
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const MainShellScreen(),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(BackdropFilter), findsOneWidget);
+      // Home + Liquid Glass overlays render multiple BackdropFilter surfaces.
+      expect(find.byType(BackdropFilter), findsAtLeastNWidgets(2));
       expect(find.text('Ready to color today'), findsOneWidget);
+
+      // Selected tab pill inside the dock has no crisp border outline.
+      final decoratedBoxes = tester.widgetList<DecoratedBox>(
+        find.byType(DecoratedBox),
+      );
+      final indicatorBox = decoratedBoxes.firstWhere(
+        (box) =>
+            box.decoration is BoxDecoration &&
+            (box.decoration as BoxDecoration).gradient != null &&
+            (box.decoration as BoxDecoration).borderRadius ==
+                BorderRadius.circular(999),
+      );
+      expect((indicatorBox.decoration as BoxDecoration).border, isNull);
 
       await tester.tap(find.text('Settings'));
       await tester.pump(const Duration(milliseconds: 150));
@@ -604,19 +749,24 @@ void main() {
 
       // Verify reduced-motion mode renders cleanly too.
       await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(
-            size: Size(390, 844),
-            disableAnimations: true,
-          ),
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: MainShellScreen(
-              templateRepository: LocalTemplateRepository(),
-              storageRepository: _MemoryStorageRepository(),
-              exportService: _FakeExportService(),
-              shareService: _FakeShareService(),
-              studioPreferences: prefs,
+        ProviderScope(
+          overrides: [
+            initialPreferencesStateProvider.overrideWithValue(initialPrefs),
+            templateRepositoryProvider.overrideWithValue(
+              LocalTemplateRepository(),
+            ),
+            storageRepositoryProvider.overrideWithValue(
+              _MemoryStorageRepository(),
+            ),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: true,
+            ),
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const MainShellScreen(),
             ),
           ),
         ),
@@ -629,48 +779,63 @@ void main() {
   });
 
   group('Onboarding, Auth & Whole-App Themes', () {
-    test('StudioPreferences persists colorTheme, darkMode, and onboarding',
+    test('StudioPreferencesNotifier persists colorTheme, darkMode, and onboarding',
         () async {
       SharedPreferences.setMockInitialValues({});
-      final prefs = StudioPreferences();
-      await prefs.load();
-      addTearDown(prefs.dispose);
+      final initial = await StudioPreferencesState.loadFromStorage();
+      final container = ProviderContainer(
+        overrides: [initialPreferencesStateProvider.overrideWithValue(initial)],
+      );
+      addTearDown(container.dispose);
 
-      expect(prefs.isLoaded, isTrue);
-      expect(prefs.colorTheme, StudioColorTheme.mulberryPress);
-      expect(prefs.darkMode, isFalse);
-      expect(prefs.hasCompletedOnboarding, isFalse);
+      final state = container.read(studioPreferencesProvider);
+      expect(state.isLoaded, isTrue);
+      expect(state.colorTheme, StudioColorTheme.mulberryPress);
+      expect(state.darkMode, isFalse);
+      expect(state.hasCompletedOnboarding, isFalse);
 
-      await prefs.setColorTheme(StudioColorTheme.studioJade);
-      await prefs.setDarkMode(true);
-      await prefs.completeOnboarding();
+      final notifier = container.read(studioPreferencesProvider.notifier);
+      await notifier.setColorTheme(StudioColorTheme.studioJade);
+      await notifier.setDarkMode(true);
+      await notifier.completeOnboarding();
 
-      final reloaded = StudioPreferences();
-      await reloaded.load();
-      addTearDown(reloaded.dispose);
+      final reloadedState = await StudioPreferencesState.loadFromStorage();
+      expect(reloadedState.colorTheme, StudioColorTheme.studioJade);
+      expect(reloadedState.darkMode, isTrue);
+      expect(reloadedState.hasCompletedOnboarding, isTrue);
 
-      expect(reloaded.colorTheme, StudioColorTheme.studioJade);
-      expect(reloaded.darkMode, isTrue);
-      expect(reloaded.hasCompletedOnboarding, isTrue);
+      // Legacy theme IDs remain backwards compatible.
+      expect(StudioColorTheme.fromId('indigo_ink'), StudioColorTheme.nordicSlate);
+      expect(
+        StudioColorTheme.fromId('terracotta_sun'),
+        StudioColorTheme.ochreUmber,
+      );
     });
 
     testWidgets(
       'first-launch flows from Splash -> Guest -> ThemePicker -> MainShellScreen',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
-        final prefs = StudioPreferences();
-        await prefs.load();
+        final initialPrefs = await StudioPreferencesState.loadFromStorage();
         final auth = LocalAuthRepository();
+        final container = ProviderContainer(
+          overrides: [
+            initialPreferencesStateProvider.overrideWithValue(initialPrefs),
+            authRepositoryProvider.overrideWithValue(auth),
+            storageRepositoryProvider.overrideWithValue(
+              _MemoryStorageRepository(),
+            ),
+          ],
+        );
         addTearDown(() {
-          prefs.dispose();
+          container.dispose();
           auth.dispose();
         });
 
         await tester.pumpWidget(
-          ColoringBookApp(
-            studioPreferences: prefs,
-            authRepository: auth,
-            storageRepository: _MemoryStorageRepository(),
+          UncontrolledProviderScope(
+            container: container,
+            child: const ColoringBookApp(),
           ),
         );
         await tester.pumpAndSettle();
@@ -689,17 +854,23 @@ void main() {
         await tester.ensureVisible(find.text('Studio Charcoal'));
         await tester.tap(find.text('Studio Charcoal'));
         await tester.pumpAndSettle();
-        expect(prefs.darkMode, isTrue);
+        expect(container.read(studioPreferencesProvider).darkMode, isTrue);
 
-        await tester.ensureVisible(find.text('Studio Jade'));
-        await tester.tap(find.text('Studio Jade'));
+        await tester.ensureVisible(find.text('Zen Sage'));
+        await tester.tap(find.text('Zen Sage'));
         await tester.pumpAndSettle();
-        expect(prefs.colorTheme, StudioColorTheme.studioJade);
+        expect(
+          container.read(studioPreferencesProvider).colorTheme,
+          StudioColorTheme.studioJade,
+        );
 
         await tester.tap(find.text('Apply theme & start coloring'));
         await tester.pumpAndSettle();
 
-        expect(prefs.hasCompletedOnboarding, isTrue);
+        expect(
+          container.read(studioPreferencesProvider).hasCompletedOnboarding,
+          isTrue,
+        );
         expect(find.byType(MainShellScreen), findsOneWidget);
         expect(find.text('Ready to color today'), findsOneWidget);
       },
@@ -709,32 +880,34 @@ void main() {
       'SignInScreen validates inputs, supports email sign-up, and guest access',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
-        final prefs = StudioPreferences();
-        await prefs.load();
+        final initialPrefs = await StudioPreferencesState.loadFromStorage();
         final auth = LocalAuthRepository();
         var authedCount = 0;
-        addTearDown(() {
-          prefs.dispose();
-          auth.dispose();
-        });
+        addTearDown(auth.dispose);
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.themeFor(
-              StudioColorTheme.mulberryPress,
-              Brightness.light,
-            ),
-            home: SignInScreen(
-              authRepository: auth,
-              studioPreferences: prefs,
-              onAuthenticated: () => authedCount++,
+          ProviderScope(
+            overrides: [
+              initialPreferencesStateProvider.overrideWithValue(initialPrefs),
+              authRepositoryProvider.overrideWithValue(auth),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.themeFor(
+                StudioColorTheme.mulberryPress,
+                Brightness.light,
+              ),
+              home: SignInScreen(
+                onAuthenticated: () => authedCount++,
+              ),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
         // Trigger validation errors on empty submit.
-        await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign in'));
+        await tester.ensureVisible(
+          find.widgetWithText(ElevatedButton, 'Sign in'),
+        );
         await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
         await tester.pumpAndSettle();
         expect(find.text('Enter a valid email address'), findsOneWidget);
@@ -770,30 +943,41 @@ void main() {
     testWidgets(
       'SettingsScreen updates account auth state and whole-app theme live',
       (tester) async {
-        SharedPreferences.setMockInitialValues({});
-        final prefs = StudioPreferences();
-        await prefs.load();
-        await prefs.completeOnboarding();
+        SharedPreferences.setMockInitialValues({
+          'dabble_onboarding_complete': true,
+        });
+        final initialPrefs = await StudioPreferencesState.loadFromStorage();
         final auth = LocalAuthRepository();
         await auth.signInAsGuest();
-        addTearDown(() {
-          prefs.dispose();
-          auth.dispose();
-        });
+        addTearDown(auth.dispose);
 
         await tester.pumpWidget(
-          AnimatedBuilder(
-            animation: prefs,
-            builder: (context, _) => MaterialApp(
-              theme: AppTheme.themeFor(prefs.colorTheme, Brightness.light),
-              darkTheme: AppTheme.themeFor(prefs.colorTheme, Brightness.dark),
-              themeMode: prefs.darkMode ? ThemeMode.dark : ThemeMode.light,
-              home: SettingsScreen(
-                studioPreferences: prefs,
-                templateRepository: LocalTemplateRepository(),
-                storageRepository: _MemoryStorageRepository(),
-                authRepository: auth,
+          ProviderScope(
+            overrides: [
+              initialPreferencesStateProvider.overrideWithValue(initialPrefs),
+              authRepositoryProvider.overrideWithValue(auth),
+              templateRepositoryProvider.overrideWithValue(
+                LocalTemplateRepository(),
               ),
+              storageRepositoryProvider.overrideWithValue(
+                _MemoryStorageRepository(),
+              ),
+            ],
+            child: Consumer(
+              builder: (_, ref, _) {
+                final palette = ref.watch(
+                  studioPreferencesProvider.select((s) => s.colorTheme),
+                );
+                final dark = ref.watch(
+                  studioPreferencesProvider.select((s) => s.darkMode),
+                );
+                return MaterialApp(
+                  theme: AppTheme.themeFor(palette, Brightness.light),
+                  darkTheme: AppTheme.themeFor(palette, Brightness.dark),
+                  themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+                  home: const SettingsScreen(),
+                );
+              },
             ),
           ),
         );
@@ -806,15 +990,15 @@ void main() {
         await tester.ensureVisible(find.text('Studio Charcoal'));
         await tester.tap(find.text('Studio Charcoal'));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Indigo Ink'));
-        await tester.tap(find.text('Indigo Ink'));
+        await tester.ensureVisible(find.text('Graphite Mono'));
+        await tester.tap(find.text('Graphite Mono'));
         await tester.pumpAndSettle();
 
         final ctx = tester.element(find.byType(SettingsScreen));
         expect(Theme.of(ctx).brightness, Brightness.dark);
         expect(
           Theme.of(ctx).colorScheme.primary,
-          StudioColorTheme.indigoInk.darkPrimary,
+          StudioColorTheme.graphiteInk.darkPrimary,
         );
 
         // Open Sign In from Settings, authenticate, and verify Sign out appears.
@@ -825,7 +1009,9 @@ void main() {
         final fields = find.byType(TextFormField);
         await tester.enterText(fields.at(0), 'arjun@dabble.studio');
         await tester.enterText(fields.at(1), 'colors123');
-        await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign in'));
+        await tester.ensureVisible(
+          find.widgetWithText(ElevatedButton, 'Sign in'),
+        );
         await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
         await tester.pumpAndSettle();
 
@@ -845,22 +1031,23 @@ void main() {
       (tester) async {
         SharedPreferences.setMockInitialValues({
           'dabble_onboarding_complete': true,
-          'dabble_color_theme': StudioColorTheme.terracottaSun.id,
+          'dabble_color_theme': StudioColorTheme.ochreUmber.id,
           'dabble_dark_mode': true,
         });
-        final prefs = StudioPreferences();
-        await prefs.load();
+        final initialPrefs = await StudioPreferencesState.loadFromStorage();
         final auth = LocalAuthRepository();
-        addTearDown(() {
-          prefs.dispose();
-          auth.dispose();
-        });
+        addTearDown(auth.dispose);
 
         await tester.pumpWidget(
-          ColoringBookApp(
-            studioPreferences: prefs,
-            authRepository: auth,
-            storageRepository: _MemoryStorageRepository(),
+          ProviderScope(
+            overrides: [
+              initialPreferencesStateProvider.overrideWithValue(initialPrefs),
+              authRepositoryProvider.overrideWithValue(auth),
+              storageRepositoryProvider.overrideWithValue(
+                _MemoryStorageRepository(),
+              ),
+            ],
+            child: const ColoringBookApp(),
           ),
         );
         await tester.pumpAndSettle();
@@ -872,7 +1059,7 @@ void main() {
         expect(Theme.of(shellCtx).brightness, Brightness.dark);
         expect(
           Theme.of(shellCtx).colorScheme.primary,
-          StudioColorTheme.terracottaSun.darkPrimary,
+          StudioColorTheme.ochreUmber.darkPrimary,
         );
       },
     );
@@ -884,28 +1071,73 @@ void main() {
           'dabble_color_theme': StudioColorTheme.studioJade.id,
           'dabble_dark_mode': true,
         });
-        final prefs = StudioPreferences();
-        await prefs.load();
-        addTearDown(prefs.dispose);
+        final jadePrefs = await StudioPreferencesState.loadFromStorage();
 
         final handle = tester.ensureSemantics();
         try {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.themeFor(
-                StudioColorTheme.studioJade,
-                Brightness.dark,
-              ),
-              home: MediaQuery(
-                data: const MediaQueryData(size: Size(420, 900)),
-                child: Scaffold(
-                  body: ColoredBox(
-                    color: AppColors.darkBackground,
-                    child: ThemePickerScreen(
-                      studioPreferences: prefs,
-                      onComplete: () {},
+            ProviderScope(
+              overrides: [
+                initialPreferencesStateProvider.overrideWithValue(jadePrefs),
+              ],
+              child: MaterialApp(
+                theme: AppTheme.themeFor(
+                  StudioColorTheme.studioJade,
+                  Brightness.dark,
+                ),
+                home: MediaQuery(
+                  data: const MediaQueryData(size: Size(420, 900)),
+                  child: Scaffold(
+                    body: ColoredBox(
+                      color: AppColors.darkBackground,
+                      child: ThemePickerScreen(onComplete: () {}),
                     ),
                   ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'HomeScreen meets WCAG text contrast in Sunset Rose dark mode',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'dabble_onboarding_complete': true,
+          'dabble_color_theme': StudioColorTheme.sunsetRose.id,
+          'dabble_dark_mode': true,
+        });
+        final rosePrefs = await StudioPreferencesState.loadFromStorage();
+
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                initialPreferencesStateProvider.overrideWithValue(rosePrefs),
+                templateRepositoryProvider.overrideWithValue(
+                  LocalTemplateRepository(),
+                ),
+                storageRepositoryProvider.overrideWithValue(
+                  _MemoryStorageRepository(),
+                ),
+              ],
+              child: MaterialApp(
+                theme: AppTheme.themeFor(
+                  StudioColorTheme.sunsetRose,
+                  Brightness.dark,
+                ),
+                home: const MediaQuery(
+                  data: MediaQueryData(size: Size(420, 900)),
+                  child: HomeScreen(),
                 ),
               ),
             ),
