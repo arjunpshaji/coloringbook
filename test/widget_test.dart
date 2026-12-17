@@ -624,12 +624,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('Your Studio'), findsOneWidget);
       expect(find.text('Resume page'), findsOneWidget);
       expect(find.text('In progress'), findsOneWidget);
-      expect(find.text('Curated folio'), findsOneWidget);
+      expect(find.text('DAILY SPOTLIGHT'), findsOneWidget);
+      expect(find.text('Fresh sheets'), findsOneWidget);
     });
 
-    testWidgets('HomeScreen Browse CTA switches MainShellScreen to Gallery tab',
+    testWidgets(
+        'HomeScreen Mood filter pills and See all CTA work inside MainShellScreen',
         (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(
@@ -656,9 +659,33 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+      // Filter Fresh sheets by tapping the Space mood pill.
+      await tester.tap(find.text('Space').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Browse'));
+      await tester.scrollUntilVisible(
+        find.text('Fresh sheets'),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Rocket Adventure'), findsWidgets);
+      expect(find.text('Sunny Sailboat'), findsNothing);
+
+      // Restore All mood filter and verify non-Space sheet returns.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All').first);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Fresh sheets'),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sunny Sailboat'), findsOneWidget);
+
+      // Tap See all to switch to Gallery tab.
+      await tester.tap(find.text('See all'));
       await tester.pumpAndSettle();
 
       expect(find.text('Coloring gallery'), findsOneWidget);
