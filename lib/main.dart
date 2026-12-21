@@ -8,6 +8,7 @@ import 'package:coloring_book_app/features/coloring/data/repositories/studio_pre
 import 'package:coloring_book_app/features/coloring/presentation/providers/studio_providers.dart';
 import 'package:coloring_book_app/features/coloring/presentation/shell/main_shell_screen.dart';
 import 'package:coloring_book_app/features/onboarding/presentation/splash_screen.dart';
+import 'package:coloring_book_app/firebase_options.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,7 +19,9 @@ Future<void> main() async {
   AuthRepository authRepository;
   try {
     if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp();
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
     }
     authRepository = FirebaseAuthRepository();
   } catch (e) {

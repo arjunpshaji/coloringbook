@@ -1,0 +1,28 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "coloring-book-c60b1",
+          "appId": "1:840167314782:android:9dc6636ccc7cbc89b72bcf",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "coloring-book-c60b1",
+          "configurations": {
+            "android": "1:840167314782:android:9dc6636ccc7cbc89b72bcf",
+            "web": "1:840167314782:web:2341e1144417b1f4b72bcf"
+          }
+        }
+      }
+    }
+  },
+  "auth": {
+    "providers": {
+      "anonymous": true,
+      "emailPassword": true
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "840167314782",
+    "project_id": "coloring-book-c60b1",
+    "storage_bucket": "coloring-book-c60b1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:840167314782:android:9dc6636ccc7cbc89b72bcf",
+        "android_client_info": {
+          "package_name": "com.coloringbook.app.coloring_book_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAZeDFDxMzkUZr8_TnbrMgw8960E8qjHzw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
